@@ -13,6 +13,9 @@ import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { collectRuntimeModuleClosureEntries } from "./runtime-dependency-closure.mjs";
 import { resolveDesktopProductIdentity } from "./desktop-product-identity.mjs";
+
+// ZCodex fork：发布构建硬关闭遥测时不再校验/注入 OTel 运行时闭包；E2E 显式恢复时保留。
+const forkTelemetryHardDisabled = process.env.ZCODE_E2E_TELEMETRY !== "1";
 import {
   findDesktopNativePackageViolations,
   parseAsarListWithPackState,
@@ -90,17 +93,16 @@ const commandStdoutMaxBuffer = 64 * 1024 * 1024;
 const requiredRuntimeModules = [
   "module-details-from-path",
   "pngjs",
-  // Bugfix: telemetry 的 OTLP exporter 在启动阶段依赖 sdk-metrics；开发态 hoist 会掩盖
-  // electron-builder 漏包。最终产物必须机械校验该闭包，禁止可生成但无法启动的安装包流出。
-  "@opentelemetry/sdk-metrics",
-  // 与 afterPack 注入名单同口径：校验 OTLP proto 导出链（exporter → otlp-transformer → protobufjs）完整进包，
-  // 缺包产物在打包阶段直接失败，而不是等安装后启动崩溃。
-  "@opentelemetry/exporter-trace-otlp-proto",
-  "@opentelemetry/exporter-metrics-otlp-proto",
-  // Bugfix: @arms/rum-core 运行时会从 CJS 入口继续 require('@babel/runtime/helpers/*')。
-  // 它把 @babel/runtime 挂在 peerDependencies，pnpm workspace 开发态通常能解析，
-  // 但如果生产包没把该 peer 运行时带进 app.asar，已安装应用会在主进程启动阶段直接崩溃。
-  // 这里把 @babel/runtime 纳入 bundle 后机械校验，防止坏包继续流出。
+  // 仅 E2E/显式恢复遥测的构建需要 OTLP 运行时闭包；fork 发布构建使用替身，不校验。
+  ...(!forkTelemetryHardDisabled
+    ? [
+        "@opentelemetry/sdk-metrics",
+        "@opentelemetry/exporter-trace-otlp-proto",
+        "@opentelemetry/exporter-metrics-otlp-proto",
+      ]
+    : []),
+  // ZCodex fork 发布构建硬关闭遥测，ARMS/OTel SDK 已由构建替身剥离，不再校验这两个闭包。
+  // @babel/runtime 仍可能被其他第三方按 peer 依赖解析，继续纳入机械校验。
   "@babel/runtime",
   // services 里的代理探测会在运行时 require("undici")。
   // 如果这里只校验 pngjs/ssh2 依赖，打包链路就会放过“产物能生成但主进程启动即缺 undici”的坏包。

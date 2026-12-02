@@ -12,6 +12,13 @@ const executableFileMode = 0o755;
 const packageJsonFile = "package.json";
 const rootPackageVersionError = "Root package.json must define a non-empty string version.";
 const desktopAgentBuildFlag = "--desktop-agent";
+// ZCodex fork：硬关闭遥测时把 @zcode/telemetry 换成 no-op 替身，OTLP SDK 不进入 bundle。
+const forkTelemetryHardDisabled = process.env.ZCODE_E2E_TELEMETRY !== "1";
+const forkAgentTelemetryStubPath = resolve(
+  projectRoot,
+  "../..",
+  "scripts/fork-telemetry-stubs/agentTelemetry.ts",
+);
 export const resolveBuildExternal = () => [
   "@zcode/tui",
   "playwright-core",
@@ -184,9 +191,7 @@ export const buildCli = async ({
     define: {
       __CLI_VERSION__: JSON.stringify(cliVersion),
       // ZCodex fork：CLI bundle 默认硬关闭遥测；只有 E2E 构建显式恢复上报链路。
-      __ZCODE_TELEMETRY_HARD_DISABLED__: JSON.stringify(
-        process.env.ZCODE_E2E_TELEMETRY !== "1",
-      ),
+      __ZCODE_TELEMETRY_HARD_DISABLED__: JSON.stringify(forkTelemetryHardDisabled),
     },
     entryPoints: [resolve(cliDirectory, "src/main.ts")],
     // Ink 7 and yoga-layout use top-level await, so the CJS CLI bundle loads the TUI
@@ -214,7 +219,12 @@ export const buildCli = async ({
     // 远端 SSH 复用已部署的独立 Node v22.16 跑同一份 zcode.cjs。降到 node22 保证这份产物
     // 在两端都不会用到目标运行时不支持的语法/特性。
     target: "node22",
-    alias: resolveBuildAliases({ cliDirectory, rootDirectory }),
+    alias: {
+      ...resolveBuildAliases({ cliDirectory, rootDirectory }),
+      ...(forkTelemetryHardDisabled
+        ? { "@zcode/telemetry": forkAgentTelemetryStubPath }
+        : {}),
+    },
   });
 
   if (!sourcemap) {

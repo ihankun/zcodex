@@ -1,7 +1,7 @@
 import { readFileSync, existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { defineConfig } from "tsup";
+import { defineConfig, type Options } from "tsup";
 import { getBuildMetadata } from "./scripts/build-metadata.mjs";
 import { resolveDesktopProductFlavor } from "./scripts/desktop-product-identity.mjs";
 const { copyGenUiRuntimeAssets } = await import(
@@ -15,9 +15,52 @@ const { resolveBuildTimeConfig, createBuildTimeConfigDefines } = await import(
   pathToFileURL(resolve(import.meta.dirname, "../../scripts/build-time-config.mjs")).href
 );
 // 构建期可选能力（ARMS、事件上报、自动更新），见 docs/desktop/build-time-optional-capabilities.md
-const buildTimeConfigDefines = createBuildTimeConfigDefines(
-  await resolveBuildTimeConfig(process.env),
-);
+const buildTimeConfig = await resolveBuildTimeConfig(process.env);
+const buildTimeConfigDefines = createBuildTimeConfigDefines(buildTimeConfig);
+
+// ZCodex fork：硬关闭遥测时把真实 SDK 替换为构建替身，确保 ARMS/OTel 不进入 main/host 产物。
+const forkTelemetryHardDisabled = buildTimeConfig.telemetryHardDisabled;
+const forkTelemetryStubDir = resolve(import.meta.dirname, "../../scripts/fork-telemetry-stubs");
+const forkTelemetryStubAliases: Record<string, string> = forkTelemetryHardDisabled
+  ? {
+      "@arms/rum-electron": resolve(forkTelemetryStubDir, "armsRumElectron.ts"),
+      "@arms/rum-electron/browser": resolve(forkTelemetryStubDir, "armsRumElectronBrowser.ts"),
+      "@opentelemetry/api": resolve(forkTelemetryStubDir, "otelApi.ts"),
+      "@opentelemetry/resources": resolve(forkTelemetryStubDir, "otelResources.ts"),
+      "@opentelemetry/exporter-trace-otlp-proto": resolve(
+        forkTelemetryStubDir,
+        "otelTraceExporter.ts",
+      ),
+      "@opentelemetry/exporter-metrics-otlp-proto": resolve(
+        forkTelemetryStubDir,
+        "otelMetricsExporter.ts",
+      ),
+      "@opentelemetry/sdk-metrics": resolve(forkTelemetryStubDir, "otelSdkMetrics.ts"),
+    }
+  : {};
+
+type DesktopEsbuildOptions = Parameters<NonNullable<Options["esbuildOptions"]>>;
+
+// tsup 默认把 package.json dependencies 外部化；这些包必须强制打包，
+// alias 才会把真实 SDK 换成构建替身。
+const forkTelemetryNoExternal: NonNullable<Options["noExternal"]> = [
+  /^@arms\//,
+  /^@opentelemetry\//,
+];
+
+function applyForkTelemetryStubAliases(config: Options): Options {
+  if (!forkTelemetryHardDisabled) return config;
+  const previousEsbuildOptions = config.esbuildOptions;
+  return {
+    ...config,
+    noExternal: [...(config.noExternal ?? []), ...forkTelemetryNoExternal],
+    esbuildOptions(...args: DesktopEsbuildOptions) {
+      previousEsbuildOptions?.(...args);
+      const [options] = args;
+      options.alias = { ...options.alias, ...forkTelemetryStubAliases };
+    },
+  };
+}
 
 const buildMetadata = getBuildMetadata();
 
@@ -252,7 +295,7 @@ function createDevReadyMarkerHook(
   return `node scripts/write-dev-ready-marker.mjs ${target}`;
 }
 
-export default defineConfig([
+const desktopBuildConfigs: Options[] = [
   {
     name: "main",
     entry: {
@@ -436,4 +479,6 @@ export default defineConfig([
     onSuccess: createDevReadyMarkerHook("extension-host"),
     ...desktopTsupBundleSecurityOptions,
   },
-]);
+];
+
+export default defineConfig(desktopBuildConfigs.map(applyForkTelemetryStubAliases));

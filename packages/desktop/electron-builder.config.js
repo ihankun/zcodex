@@ -18,6 +18,10 @@ import {
 import { cleanupPackagedSourcemaps } from "./scripts/packaged-sourcemap-cleanup.mjs";
 import { pruneIncompatiblePlatformPackages } from "./scripts/packaged-platform-dependency-prune.mjs";
 import { getTargetPlatform } from "./scripts/target-platform.mjs";
+
+// ZCodex fork：发布构建硬关闭遥测时，安装包不注入、不携带 ARMS/OTel 运行时。
+// E2E 构建（显式 ZCODE_E2E_TELEMETRY=1）保留原清单，供测试链路使用。
+const forkTelemetryHardDisabled = process.env.ZCODE_E2E_TELEMETRY !== "1";
 import {
   resolveDesktopArtifactSuffix,
   resolveDesktopProductIdentity,
@@ -108,22 +112,18 @@ const asarCliPath = resolve(
 );
 const REQUIRED_ASAR_RUNTIME_MODULES = [
   "module-details-from-path",
-  "@opentelemetry/api-logs",
-  // Bugfix: telemetry 的 OTLP exporter 会在启动阶段加载 sdk-metrics。pnpm 开发态可从
-  // workspace 根目录解析，但 electron-builder 不会稳定复制这条 hoisted 依赖，导致安装包启动即崩溃。
-  // 将 sdk-metrics 作为闭包根注入，同时递归带齐它的 OpenTelemetry 运行时依赖。
-  "@opentelemetry/sdk-metrics",
-  // Bugfix：主进程的本地 TTFT / renderer 动作追踪导出器使用 OTLP proto 导出链。pnpm hoisted 布局下
-  // electron-builder 会把 otlp-transformer 打进 app.asar，却漏拷其传递依赖 protobufjs，已安装应用启动即报
-  // Cannot find module protobufjs/minimal（开源侧 3.14.0 arm64 DMG 实测复现）。以两个 proto exporter
-  // 作为闭包根注入，递归带齐 otlp-transformer、protobufjs 与 @protobufjs/* 全链。
-  "@opentelemetry/exporter-trace-otlp-proto",
-  "@opentelemetry/exporter-metrics-otlp-proto",
+  // 仅 E2E/显式恢复遥测的构建需要 OTLP 运行时闭包；fork 发布构建使用替身，不注入。
+  ...(!forkTelemetryHardDisabled
+    ? [
+        "@opentelemetry/api-logs",
+        "@opentelemetry/sdk-metrics",
+        "@opentelemetry/exporter-trace-otlp-proto",
+        "@opentelemetry/exporter-metrics-otlp-proto",
+      ]
+    : []),
   "pngjs",
-  // Bugfix: @arms/rum-core 把 @babel/runtime 声明成 peerDependency，pnpm 安装时可由 peer 解析兜住，
-  // 但 electron-builder 重打 app.asar 时不会因为 @arms/rum-electron 本体进包，就稳定把这个 peer 运行时一起带上。
-  // 线上已出现安装包启动即报 Cannot find module '@babel/runtime/helpers/interopRequireDefault'，
-  // 这里显式把 @babel/runtime 作为闭包根注入，确保 ARMS 主进程埋点链路在生产包内可解析。
+  // ZCodex fork 发布构建硬关闭遥测，ARMS 与 OTel SDK 已被构建替身/依赖裁剪移除；
+  // @babel/runtime 仍被其他第三方运行时按 peer 依赖解析，继续显式注入。
   "@babel/runtime",
   // Bugfix: @zcode/services 的代理连通性探测会动态 require("undici") 取 ProxyAgent。
   // tsup 虽然把 services 代码并进了主/host 产物，但不会把这个运行时 require 的包内联进去，
@@ -705,6 +705,10 @@ export default {
     ...PACKAGING_PRUNE_PATTERNS,
     ...createDesktopNativePackagePrunePatterns(targetPlatform.key),
     "!node_modules/@zcode/**",
+    // fork 硬关闭遥测：构建替身已替代 ARMS/OTel，安装包不再携带这两个运行时。
+    ...(forkTelemetryHardDisabled
+      ? ["!node_modules/@arms/**", "!node_modules/@opentelemetry/**"]
+      : []),
     "!node_modules/react/**",
     "!node_modules/react-dom/**",
   ],

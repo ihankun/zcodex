@@ -51,9 +51,19 @@ electron-builder 的 `latest*.yml` 改名为 `latest-<平台>-<架构>.yml`；�
   - `rendererActionTrace` / local TTFT 不创建 exporter，忽略 `OTEL_*` 环境变量；
   - Desktop 不注册资源、网络、数据体积等遥测定时采集；
   - Agent 的 `prepareZCodeTelemetryEnv` 直接返回原 env，忽略 `OTEL_*`。
+- 构建期同时做 SDK 剥离，而不只是运行时关闭：
+  - 桌面 tsup 将 `@arms/rum-electron`、`@arms/rum-electron/browser`、`@opentelemetry/*`
+    alias 到 `scripts/fork-telemetry-stubs/` 的 no-op 替身，并在 `noExternal` 中强制打包，
+    真实 SDK 不进入 main/host/preload/scheduler/extension-host 产物；
+  - Agent CLI 的 esbuild 将 `@zcode/telemetry` alias 到
+    `scripts/fork-telemetry-stubs/agentTelemetry.ts`，OTLP exporter 与 OTel SDK 不进入
+    `zcode.cjs`；
+  - 安装包 `files` 排除 `node_modules/@arms/**` 与 `node_modules/@opentelemetry/**`，
+    `bundle.mjs` 与 `electron-builder.config.js` 的运行时模块校验/注入清单不再要求 OTel。
 - 远端 `/api/v1/client/configs` 的灰度开关仍可下发，但硬关闭时没有可用 exporter，不会出网。
 - 唯一例外：E2E 构建通过 `ZCODE_E2E_TELEMETRY=1` 显式恢复上报，供已有的
-  `/event/report` 抓取用例使用。该变量只由 E2E 构建脚本设置，打包入口拒绝设置。
+  `/event/report` 抓取用例使用。该变量只由 E2E 构建脚本设置，打包入口拒绝设置；
+  E2E 构建保留真实 SDK，不启用替身。
 - 设备标识不在此范围：`ensureTelemetryDeviceMid` 与 `telemetry-state.json` 继续为
   `X-Device-Mid`、billing/balance 与远端 server 身份服务。
 
