@@ -11,6 +11,7 @@ declare const __ZCODE_PRODUCT_FLAVOR__: string;
 declare const __ZCODE_ARMS_RUM_ENDPOINT__: string;
 declare const __ZCODE_TELEMETRY_REPORT_ENDPOINT__: string;
 declare const __ZCODE_AUTO_UPDATE_ENABLED__: boolean;
+declare const __ZCODE_TELEMETRY_HARD_DISABLED__: boolean;
 
 export function normalizeZCodeEnv(value: string | undefined): ZCodeEnv {
   return value?.trim().toLowerCase() === "production" ? "production" : "test";
@@ -66,6 +67,18 @@ export const ZCODE_TELEMETRY_REPORT_ENDPOINT: string =
 /** 桌面自动更新是否启用。 */
 export const ZCODE_AUTO_UPDATE_ENABLED: boolean =
   typeof __ZCODE_AUTO_UPDATE_ENABLED__ !== "undefined" ? __ZCODE_AUTO_UPDATE_ENABLED__ : false;
+
+/**
+ * ZCodex fork 私有：发布构建是否硬关闭全部遥测。
+ *
+ * 与“端点为空的默认关闭”不同：为 true 时忽略端点、远端灰度与 `OTEL_*` 环境变量，
+ * 所有上报入口直接返回 no-op。产品构建注入 true，vitest 与 E2E 构建显式注入 false
+ * 以保留上报链路测试。规则见 docs/desktop/build-time-optional-capabilities.md。
+ */
+export const ZCODE_TELEMETRY_HARD_DISABLED: boolean =
+  typeof __ZCODE_TELEMETRY_HARD_DISABLED__ !== "undefined"
+    ? __ZCODE_TELEMETRY_HARD_DISABLED__
+    : false;
 
 /** 将本地运行态与编译期 ZCODE_ENV 映射为 ARMS 控制台识别的上报环境标签 */
 export function mapZCodeEnvToArmsRumEnv(runtimeEnv: ZCodeRuntimeEnv): ArmsRumEnv {

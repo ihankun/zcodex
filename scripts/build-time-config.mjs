@@ -44,6 +44,9 @@ export async function resolveBuildTimeConfig(
     autoUpdateEnabled: ENABLED_VALUES.has(
       pickValue(env, defaults, "ZCODE_AUTO_UPDATE").toLowerCase(),
     ),
+    // ZCodex fork：产品构建硬关闭遥测，端点、远端灰度与 OTEL 环境变量都不能重新打开。
+    // 只有 E2E 构建显式设置 ZCODE_E2E_TELEMETRY=1 时恢复，供已有 /event/report 抓取用例使用。
+    telemetryHardDisabled: env.ZCODE_E2E_TELEMETRY !== "1",
   };
 }
 
@@ -52,5 +55,6 @@ export function createBuildTimeConfigDefines(config) {
     __ZCODE_ARMS_RUM_ENDPOINT__: JSON.stringify(config.armsRumEndpoint),
     __ZCODE_TELEMETRY_REPORT_ENDPOINT__: JSON.stringify(config.telemetryReportEndpoint),
     __ZCODE_AUTO_UPDATE_ENABLED__: JSON.stringify(config.autoUpdateEnabled),
+    __ZCODE_TELEMETRY_HARD_DISABLED__: JSON.stringify(config.telemetryHardDisabled),
   };
 }

@@ -183,6 +183,10 @@ export const buildCli = async ({
     bundle: true,
     define: {
       __CLI_VERSION__: JSON.stringify(cliVersion),
+      // ZCodex fork：CLI bundle 默认硬关闭遥测；只有 E2E 构建显式恢复上报链路。
+      __ZCODE_TELEMETRY_HARD_DISABLED__: JSON.stringify(
+        process.env.ZCODE_E2E_TELEMETRY !== "1",
+      ),
     },
     entryPoints: [resolve(cliDirectory, "src/main.ts")],
     // Ink 7 and yoga-layout use top-level await, so the CJS CLI bundle loads the TUI

@@ -5,6 +5,7 @@ import armsRum from "@arms/rum-electron";
 import { ZCODE_AGENT_LIFECYCLE_LOG_MARKER } from "@zcode/shared/process-diagnostic";
 import {
   ZCODE_ARMS_RUM_ENDPOINT,
+  ZCODE_TELEMETRY_HARD_DISABLED,
   ZCODE_TELEMETRY_REPORT_ENDPOINT,
   ZCODE_VERSION,
   mapZCodeEnvToArmsRumEnv,
@@ -238,12 +239,14 @@ armsRum.client.useReporter = (reporter) => {
 };
 export const armsInitPromise = armsRum
   .init({
-    enable: ZCODE_ARMS_RUM_ENDPOINT !== "",
+    // fork 硬关闭时即使构建或 CI 注入了 ARMS 端点也不启用，也不向 renderer 注入采集脚本。
+    enable: !ZCODE_TELEMETRY_HARD_DISABLED && ZCODE_ARMS_RUM_ENDPOINT !== "",
     version: ZCODE_VERSION,
-    endpoint: ZCODE_ARMS_RUM_ENDPOINT,
+    // 硬关闭时连端点都不传，避免 SDK 在 enable=false 之外的初始化路径读到地址。
+    endpoint: ZCODE_TELEMETRY_HARD_DISABLED ? "" : ZCODE_ARMS_RUM_ENDPOINT,
     env: armsRumEnv,
     // Browser SDK 由 SDK 在 dom-ready 经 executeJavaScript 注入；勿再在 preload/renderer 手动 init，避免重复采集
-    autoInject: true,
+    autoInject: !ZCODE_TELEMETRY_HARD_DISABLED,
     browserCollectors: { ...ARMS_BROWSER_COLLECTORS },
     app: {
       name: runtimeApplicationName,

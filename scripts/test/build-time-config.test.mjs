@@ -21,6 +21,7 @@ test("没有私有默认配置也没有环境变量时三项能力都关闭", as
     armsRumEndpoint: "",
     telemetryReportEndpoint: "",
     autoUpdateEnabled: false,
+    telemetryHardDisabled: true,
   });
 });
 
@@ -34,6 +35,7 @@ test("私有默认配置启用三项能力", async () => {
     armsRumEndpoint: "https://rum.example.com/x",
     telemetryReportEndpoint: "https://report.example.com/event",
     autoUpdateEnabled: true,
+    telemetryHardDisabled: true,
   });
 });
 
@@ -55,7 +57,16 @@ test("环境变量优先于私有默认配置，显式空字符串关闭单项�
     armsRumEndpoint: "",
     telemetryReportEndpoint: "https://other.example.com/event",
     autoUpdateEnabled: false,
+    telemetryHardDisabled: true,
   });
+});
+
+test("只有 E2E 显式设置 ZCODE_E2E_TELEMETRY=1 时硬关闭才恢复", async () => {
+  const config = await resolveBuildTimeConfig(
+    { ZCODE_E2E_TELEMETRY: "1" },
+    { defaultsPath: join(dir, "missing.json") },
+  );
+  assert.equal(config.telemetryHardDisabled, false);
 });
 
 test("私有默认配置格式错误时直接报错，不静默关闭", async () => {
@@ -69,11 +80,13 @@ test("define 以 JSON 字面量注入", () => {
       armsRumEndpoint: "https://rum.example.com/x",
       telemetryReportEndpoint: "",
       autoUpdateEnabled: true,
+      telemetryHardDisabled: true,
     }),
     {
       __ZCODE_ARMS_RUM_ENDPOINT__: '"https://rum.example.com/x"',
       __ZCODE_TELEMETRY_REPORT_ENDPOINT__: '""',
       __ZCODE_AUTO_UPDATE_ENABLED__: "true",
+      __ZCODE_TELEMETRY_HARD_DISABLED__: "true",
     },
   );
 });

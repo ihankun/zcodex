@@ -3,6 +3,7 @@ import {
   createUuid,
   ZCODE_VERSION,
   ZCODE_ENV,
+  ZCODE_TELEMETRY_HARD_DISABLED,
   ZCODE_TELEMETRY_REPORT_ENDPOINT,
   buildZCodeSourceHeadersFromContext,
   rewriteZCodeEndpointUrl,
@@ -339,7 +340,39 @@ export function ensureTelemetryDeviceMid(
   return pending;
 }
 
-export function createTelemetryCore(dependencies: TelemetryCoreDependencies = {}) {
+export interface TelemetryCore {
+  reportEvent(input: {
+    context: TelemetryRendererContext;
+    elementName: string;
+    eventRegion: string;
+    eventType: string;
+    eventText?: string;
+    eventExtraDetail: Record<string, string>;
+    userId?: string;
+    talkId?: string;
+    messageId?: string;
+  }): Promise<void>;
+  reportAppLaunch(context: TelemetryRendererContext): Promise<void>;
+  reportAppDailyActive(context: TelemetryRendererContext): Promise<void>;
+  trackPendingReport(report: Promise<void>): Promise<void>;
+  flushPendingReports(options: { timeoutMs: number }): Promise<void>;
+}
+
+export function createTelemetryCore(
+  dependencies: TelemetryCoreDependencies = {},
+): TelemetryCore {
+  // ZCodex fork：硬关闭时连事件构造、deviceMid 写入和 daily-active 状态都不执行。
+  // 不能用空端点代替：远端灰度与环境变量仍可能让后续代码尝试出网。设备标识入口
+  // ensureTelemetryDeviceMid 保持独立，继续服务 X-Device-Mid 与 billing。
+  if (ZCODE_TELEMETRY_HARD_DISABLED) {
+    return {
+      reportEvent: async () => {},
+      reportAppLaunch: async () => {},
+      reportAppDailyActive: async () => {},
+      trackPendingReport: (report: Promise<void>) => report,
+      flushPendingReports: async () => {},
+    };
+  }
   const fetchImpl = dependencies.fetchImpl ?? fetch;
   const loadUserId = dependencies.loadUserId ?? (async () => "");
   const loadMarketingParams = dependencies.loadMarketingParams ?? (async () => null);
@@ -421,8 +454,9 @@ export function createTelemetryCore(dependencies: TelemetryCoreDependencies = {}
     userId: string,
     deviceMid: string,
   ): Promise<void> {
-    // 构建期未配置事件上报端点时不上报（见 docs/desktop/build-time-optional-capabilities.md）
-    if (!REPORT_ENDPOINT) return;
+    // 构建期未配置事件上报端点或 fork 硬关闭时不上报
+    // （见 docs/desktop/build-time-optional-capabilities.md）
+    if (!REPORT_ENDPOINT || ZCODE_TELEMETRY_HARD_DISABLED) return;
     // body 的 client_language 与 X-Client-Language 同源，都取发送时刻的界面语言。
     const hostClientLanguage = dependencies.resolveClientLanguage?.()?.trim();
     const context = hostClientLanguage

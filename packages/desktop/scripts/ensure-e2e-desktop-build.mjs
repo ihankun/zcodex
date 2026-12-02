@@ -95,6 +95,9 @@ export const E2E_DESKTOP_BUILD_ENV_NAMES = [
   "ZCODE_ENV",
   "ZCODE_E2E_COVERAGE",
   "ZCODE_E2E_KEEP_BUILD_CACHE",
+  // ZCodex fork 发布构建默认硬关闭遥测；E2E 构建显式恢复，已有 /event/report 抓取用例
+  // 才能继续验证上报链路。该值同时进入缓存指纹，避免复用两种构建产物。
+  "ZCODE_E2E_TELEMETRY",
   "ZCODE_PACKAGED_AGENT_OTEL_ENDPOINT",
   "ZCODE_PACKAGED_AGENT_OTEL_HEADERS",
   "ZCODE_PACKAGED_AGENT_OTEL_SERVICE_NAME",
@@ -130,7 +133,8 @@ export const E2E_DESKTOP_BUILD_INHERITED_ENV_NAMES = [
 ];
 
 export function normalizeE2EDesktopBuildEnv(env = process.env) {
-  const normalized = { ...env, ZCODE_ENV: "test" };
+  // E2E 是唯一允许恢复遥测上报的构建形态；发布构建由 build-time-config 默认硬关闭。
+  const normalized = { ...env, ZCODE_ENV: "test", ZCODE_E2E_TELEMETRY: "1" };
   for (const name of E2E_DESKTOP_BUILD_INHERITED_ENV_NAMES) {
     delete normalized[name];
   }

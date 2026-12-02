@@ -82,6 +82,7 @@ import {
   type ProviderProvisioningSourceTrigger,
   toBearerAuthorization,
   ZCODE_CLIENT_LANGUAGE_ENV,
+  ZCODE_TELEMETRY_HARD_DISABLED,
 } from "@zcode/shared";
 
 export {
@@ -2593,7 +2594,10 @@ export function createLocalServices(options: {
           }
         }
       }
-      const telemetryEnv = getCapturedZCodeAgentTelemetryEnv();
+      // fork 硬关闭：不把 OTEL 端点/Header 传给 Agent 子进程，避免凭据跨进程传播。
+      const telemetryEnv = ZCODE_TELEMETRY_HARD_DISABLED
+        ? {}
+        : getCapturedZCodeAgentTelemetryEnv();
       const telemetryConfigured = Boolean(
         telemetryEnv.OTEL_EXPORTER_OTLP_TRACES_ENDPOINT || telemetryEnv.OTEL_EXPORTER_OTLP_ENDPOINT,
       );

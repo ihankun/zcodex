@@ -14,6 +14,7 @@ import {
   ZCODE_ENV,
   ZCODE_PRODUCT_FLAVOR,
   ZCODE_RUNTIME_ENV_KEY,
+  ZCODE_TELEMETRY_HARD_DISABLED,
   ZCODE_VERSION,
   buildZCodeToolEnvPassthroughEnv,
   resolveRuntimeZCodeEndpointOrigin,
@@ -217,7 +218,8 @@ export function resolvePackagedAgentTelemetryEnv(
     ? undefined
     : __ZCODE_PACKAGED_AGENT_TELEMETRY_ENV__,
 ): Record<string, string> {
-  if (!compiledEnv) {
+  // fork 硬关闭：即使编译期误注入了 Agent OTLP 配置，也不向下游传播端点与 Header。
+  if (ZCODE_TELEMETRY_HARD_DISABLED || !compiledEnv) {
     return {};
   }
 

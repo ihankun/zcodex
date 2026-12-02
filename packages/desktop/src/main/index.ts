@@ -93,6 +93,8 @@ import {
   ZCODE_ENV,
   ZCODE_PRODUCT_FLAVOR,
   ZCODE_AUTO_UPDATE_ENABLED,
+  ZCODE_TELEMETRY_HARD_DISABLED,
+  DISABLED_RENDERER_ACTION_TRACE_CONFIG,
   DEFAULT_ZCODE_ENDPOINT_ORIGIN,
   DEFAULT_LOCALE,
   toZhOrEnLocale,
@@ -1008,21 +1010,36 @@ const rendererActionTraceRollout = createRendererActionTraceRollout({
   fetchConfig: electronClientConfigsFetcher,
   logger,
 });
-const localTtftExporter = createLocalTtftExporter({
-  env: { ...hostProcessLocalEnv, ...process.env },
-  version: ZCODE_VERSION || app.getVersion(),
-  logger,
-});
+// fork 硬关闭：不创建任何 OTLP exporter，也不让 renderer 采集行为轨迹。
+const localTtftExporter = ZCODE_TELEMETRY_HARD_DISABLED
+  ? {
+      enqueue(_batch: unknown): void {},
+      async shutdown(): Promise<void> {},
+    }
+  : createLocalTtftExporter({
+      env: { ...hostProcessLocalEnv, ...process.env },
+      version: ZCODE_VERSION || app.getVersion(),
+      logger,
+    });
 ipcMain.on(PlatformChannels.ReportLocalTtftBatch, (_event, batch: unknown) =>
   localTtftExporter.enqueue(batch),
 );
 const rendererActionTraceBroker = createRendererActionTraceBroker({
-  exporter: createRendererActionTraceExporter({
-    ...hostProcessLocalEnv,
-    ...process.env,
-  }),
+  exporter: ZCODE_TELEMETRY_HARD_DISABLED
+    ? undefined
+    : createRendererActionTraceExporter({
+        ...hostProcessLocalEnv,
+        ...process.env,
+      }),
   logger,
 });
+const effectiveRendererActionTraceRollout = ZCODE_TELEMETRY_HARD_DISABLED
+  ? {
+      refresh: async () => ({ ...DISABLED_RENDERER_ACTION_TRACE_CONFIG }),
+      getSnapshot: () => ({ ...DISABLED_RENDERER_ACTION_TRACE_CONFIG }),
+      awaitFirstDecision: async () => ({ ...DISABLED_RENDERER_ACTION_TRACE_CONFIG }),
+    }
+  : rendererActionTraceRollout;
 let disposeRendererActionTraceIpc: (() => void) | undefined;
 const armsUserIdentitySync = createArmsUserIdentitySync({
   deviceMid,
@@ -2778,9 +2795,9 @@ app.whenReady().then(async () => {
   });
 
   disposeRendererActionTraceIpc = registerRendererActionTraceIpc({
-    rollout: rendererActionTraceRollout,
+    rollout: effectiveRendererActionTraceRollout,
     broker: rendererActionTraceBroker,
-    env: process.env,
+    env: ZCODE_TELEMETRY_HARD_DISABLED ? {} : process.env,
     logger,
   });
 
@@ -2840,7 +2857,9 @@ app.whenReady().then(async () => {
   await armsInitPromise;
 
   // ARMS init 完成后首次写入 user.name（落 device_mid）
-  void armsUserIdentitySync.refresh();
+  if (!ZCODE_TELEMETRY_HARD_DISABLED) {
+    void armsUserIdentitySync.refresh();
+  }
 
   configureDesktopStabilityTelemetry({
     deviceMid,
@@ -2866,27 +2885,33 @@ app.whenReady().then(async () => {
     armsEnv: mapZCodeEnvToArmsRumEnv(desktopRuntimeEnv),
   });
   registerDesktopStabilityMonitors(logger, crashCapturePaths);
-  registerDesktopResourceTelemetry(logger);
+  // fork 硬关闭：不注册任何遥测定时采集；资源管理器 UI 走 Host 自己的 processResourceSampler，
+  // 不依赖这里的 ARMS 采样链。
+  if (!ZCODE_TELEMETRY_HARD_DISABLED) {
+    registerDesktopResourceTelemetry(logger);
+  }
   // 主窗口 renderer 的 60 秒 heap 样本入口；随 App 生命周期常驻，只注册一次。
   registerRendererHeapSampleIpc();
   const defaultDataBaseDir = process.env.HOME?.trim() || homedir();
-  registerDesktopZCodeDataSizeTelemetry({
-    context: {
-      appVersion: ZCODE_VERSION,
-      armsEnv: mapZCodeEnvToArmsRumEnv(desktopRuntimeEnv),
-      dataRootKind:
-        resolve(getDataBaseDir()) === resolve(defaultDataBaseDir) ? "default" : "custom",
-      deviceMid,
-      platform: process.platform,
-    },
-    getSystemIdleTimeSeconds: () => powerMonitor.getSystemIdleTime(),
-    isAppBackground: () => resolveResourceUsageScene() === "background",
-    isZCodeBusy: () => getRunningAgentSessionCount() > 0,
-    logger,
-    rootPath: getZCodeDataRootDir(),
-    stateFile: join(app.getPath("userData"), "zcode-data-size-telemetry.json"),
-  });
-  registerDesktopNetworkTelemetry(logger);
+  if (!ZCODE_TELEMETRY_HARD_DISABLED) {
+    registerDesktopZCodeDataSizeTelemetry({
+      context: {
+        appVersion: ZCODE_VERSION,
+        armsEnv: mapZCodeEnvToArmsRumEnv(desktopRuntimeEnv),
+        dataRootKind:
+          resolve(getDataBaseDir()) === resolve(defaultDataBaseDir) ? "default" : "custom",
+        deviceMid,
+        platform: process.platform,
+      },
+      getSystemIdleTimeSeconds: () => powerMonitor.getSystemIdleTime(),
+      isAppBackground: () => resolveResourceUsageScene() === "background",
+      isZCodeBusy: () => getRunningAgentSessionCount() > 0,
+      logger,
+      rootPath: getZCodeDataRootDir(),
+      stateFile: join(app.getPath("userData"), "zcode-data-size-telemetry.json"),
+    });
+    registerDesktopNetworkTelemetry(logger);
+  }
 
   // 本地定制（ZCodex fork）：禁用启动时的远端强制升级 gate（maybeBlockStartupForForceUpdate）。
   // 原因：fork 版本号独立演进（1.0.0），必然低于上游线上 release 下发的 minimalVersion，

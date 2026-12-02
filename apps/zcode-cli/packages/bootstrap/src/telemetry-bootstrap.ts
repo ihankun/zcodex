@@ -1,4 +1,4 @@
-import { getCapturedZCodeAgentTelemetryEnv } from "@zcode/shared";
+import { ZCODE_TELEMETRY_HARD_DISABLED, getCapturedZCodeAgentTelemetryEnv } from "@zcode/shared";
 import {
   prepareModelTelemetryEnv,
   shutdownPreparedModelTelemetry,
@@ -13,6 +13,11 @@ export async function prepareZCodeTelemetryEnv(
   env: NodeJS.ProcessEnv = process.env,
   options: PrepareModelTelemetryOptions = {},
 ): Promise<NodeJS.ProcessEnv> {
+  // fork 硬关闭：不读取 OTEL_*、不创建 exporter，也不为遥测生成 device MID。
+  // CLI 请求头需要的 X-Device-Mid 由 ensureCliDeviceMid 独立维护，不依赖这条链路。
+  if (ZCODE_TELEMETRY_HARD_DISABLED) {
+    return env;
+  }
   const prepared = await prepareModelTelemetryEnv({
     ...getCapturedZCodeAgentTelemetryEnv(),
     ...env,
