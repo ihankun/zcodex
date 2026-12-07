@@ -5,6 +5,7 @@ import type {
   UsageQuotaLimit,
 } from "@zcode/shared";
 import { getContextQuotaMeterGridClass } from "@/chat-input-toolbar/contextQuotaMeterGrid.js";
+import { ContextQuotaValueRow } from "@/chat-input-toolbar/CodingPlanContextUsage.js";
 import { cn } from "@/components/lib/utils.js";
 import type { IntlInstance } from "@/i18n/IntlProvider.js";
 import {
@@ -90,10 +91,10 @@ function ProviderBalanceWindowMeter({
     <div className="min-w-0 space-y-1.5">
       <div className="min-w-0 space-y-0.5 text-ui-sm">
         <div className="min-w-0 truncate text-foreground-subtle">{label}</div>
-        <div className="min-w-0 text-ui-sm tabular-nums">
-          <span className="font-mono text-foreground">{remainingPercentage}</span>
-          {renewTime ? <span className="text-foreground-subtle"> · {renewTime}</span> : null}
-        </div>
+        {/* 修复原因：320px 浮层里三列各约 90px，「100% · 12月14日」按 ui-sm 排版会折行，
+            把该列额度条顶下去，同排进度条因此错位。数值行改为单行 + 自适应重置时间，
+            与 Coding Plan 额度条共用 ContextQuotaValueRow，三列保持逐行对齐。 */}
+        <ContextQuotaValueRow value={remainingPercentage} resetTime={renewTime} />
       </div>
       {bar}
     </div>

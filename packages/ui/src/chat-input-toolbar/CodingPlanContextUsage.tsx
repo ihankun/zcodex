@@ -58,16 +58,6 @@ export function hasChatCodingPlanUsageRemaining(
   );
 }
 
-export function shouldShowContextQuotaResetTime({
-  availableWidth,
-  contentWidth,
-}: {
-  availableWidth: number;
-  contentWidth: number;
-}): boolean {
-  return availableWidth > 0 && contentWidth <= availableWidth;
-}
-
 function formatContextFiveHourResetTime({
   locale,
   value,
@@ -85,27 +75,28 @@ function formatContextFiveHourResetTime({
   }).format(resetAt);
 }
 
-function ChatCodingPlanUsageMeter({
-  color,
-  label,
-  action,
-  percentage,
-  resetTime,
-  value,
+export function shouldShowContextQuotaResetTime({
+  availableWidth,
+  contentWidth,
 }: {
-  color: string;
-  label: string;
-  action?: ReactNode;
-  percentage: number | null;
-  resetTime?: string;
-  value: string;
-}) {
+  availableWidth: number;
+  contentWidth: number;
+}): boolean {
+  return availableWidth > 0 && contentWidth <= availableWidth;
+}
+
+/**
+ * 额度条的「数值 + 重置时间」行，Coding Plan 与第三方 provider 余量段共用。
+ *
+ * composer 上下文浮层固定 320px，三列额度每列约 90px；`100% · 12月14日` 按
+ * text-ui-sm 排版会折行，把该列额度条顶下去，同排进度条因此错位；界面字号调大后
+ * 更明显。这里让数值行强制单行、重置时间降一档到 text-ui-xs，并测量完整内容是否
+ * 放得下：放不下时只保留数值，三列额度条仍然逐行对齐。
+ */
+export function ContextQuotaValueRow({ value, resetTime }: { value: string; resetTime?: string }) {
   const valueRowRef = useRef<HTMLDivElement>(null);
   const fullValueRef = useRef<HTMLSpanElement>(null);
   const [showResetTime, setShowResetTime] = useState(Boolean(resetTime));
-  const boundedPercentage = Number.isFinite(percentage)
-    ? Math.max(0, Math.min(100, percentage ?? 0))
-    : 0;
 
   useLayoutEffect(() => {
     if (!resetTime) {
@@ -128,6 +119,51 @@ function ChatCodingPlanUsageMeter({
   }, [resetTime, value]);
 
   return (
+    <div
+      ref={valueRowRef}
+      className="relative min-w-0 overflow-hidden whitespace-nowrap text-ui-sm tabular-nums"
+    >
+      <span className="font-mono text-foreground">{value}</span>
+      {resetTime && showResetTime ? (
+        <span className="text-ui-xs text-foreground-subtle">
+          {" · "}
+          {resetTime}
+        </span>
+      ) : null}
+      {resetTime ? (
+        <span
+          ref={fullValueRef}
+          aria-hidden="true"
+          className="invisible absolute left-0 whitespace-nowrap"
+        >
+          <span className="font-mono">{value}</span>
+          <span className="text-ui-xs"> · {resetTime}</span>
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
+function ChatCodingPlanUsageMeter({
+  color,
+  label,
+  action,
+  percentage,
+  resetTime,
+  value,
+}: {
+  color: string;
+  label: string;
+  action?: ReactNode;
+  percentage: number | null;
+  resetTime?: string;
+  value: string;
+}) {
+  const boundedPercentage = Number.isFinite(percentage)
+    ? Math.max(0, Math.min(100, percentage ?? 0))
+    : 0;
+
+  return (
     <div className="min-w-0 space-y-1.5">
       <div className="min-w-0 space-y-0.5 text-ui-sm">
         {/* min-h 与重置动作(h-5)对齐:没有动作的额度条也保持同高,避免同排数值/进度条错位。 */}
@@ -135,28 +171,7 @@ function ChatCodingPlanUsageMeter({
           <span className="min-w-0 truncate text-foreground-subtle">{label}</span>
           {action ? <span className="shrink-0">{action}</span> : null}
         </div>
-        <div
-          ref={valueRowRef}
-          className="relative min-w-0 overflow-hidden whitespace-nowrap text-ui-sm tabular-nums"
-        >
-          <span className="font-mono text-foreground">{value}</span>
-          {resetTime && showResetTime ? (
-            <span className="text-ui-xs text-foreground-subtle">
-              {" · "}
-              {resetTime}
-            </span>
-          ) : null}
-          {resetTime ? (
-            <span
-              ref={fullValueRef}
-              aria-hidden="true"
-              className="invisible absolute left-0 whitespace-nowrap"
-            >
-              <span className="font-mono">{value}</span>
-              <span className="text-ui-xs"> · {resetTime}</span>
-            </span>
-          ) : null}
-        </div>
+        <ContextQuotaValueRow value={value} resetTime={resetTime} />
       </div>
       <div className="h-1.5 overflow-hidden rounded-full bg-surface-hover">
         <div

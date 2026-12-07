@@ -157,6 +157,10 @@ balance?: UsageProviderMoneyBalance | null;
   `formatStartPlanBucketResetTime` 的重置时间格式化，以及 `bg-success` / `bg-secondary` /
   `bg-surface` / `bg-surface-hover` / `text-foreground-subtle` / `text-warning` 等既有 token。
   - 窗口行：标签 = 5h/1w/1m 文案，数值 = 剩余百分比，右侧 = 重置时间，带额度条。
+    **数值行必须保持单行**：浮层固定 320px，三列各约 90px，`100% · 12月14日` 按 `text-ui-sm`
+    排版会折行并把该列额度条顶下去，同排进度条因此错位；重置时间用 `text-ui-xs`，
+    并测量完整内容是否放得下，放不下时只保留百分比（与 Coding Plan 额度条行为一致）。
+    三列的标签、数值、额度条必须逐行对齐，界面字号调大时也不得因折行产生错位。
   - 金额行：**每项一行**（标签在左、金额在右，等宽数字）——余额一行（强调），赠金/充值各一行（次要样式）；
     **赠金为 0（或服务端未给赠金）时只显示「余额」一行**，不展开没有区分意义的分项（两行 `0.00` 只会让读数变啰嗦）；
     **不画额度条**（金额没有「总额度」可言，画条会误导成「快用完了」）。
