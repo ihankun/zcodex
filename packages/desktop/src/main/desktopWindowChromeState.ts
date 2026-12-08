@@ -44,11 +44,13 @@ function resolveDesktopWindowChromeState(
   platform: NodeJS.Platform = process.platform,
   platformRelease: string = readPlatformRelease(),
   windowEffect: DesktopWindowEffect = "default",
+  isTransforming = false,
 ): DesktopWindowChromeState {
   const supportsWindowEffect = supportsWindowsBackgroundMaterial(platform, platformRelease);
 
   return {
     isMaximized,
+    isTransforming,
     macOSMajorVersion: resolveMacOSMajorVersion(platform, platformRelease),
     supportsNativeRoundedCorners: supportsNativeWindowsRoundedCorners(platform, platformRelease),
     supportsWindowEffect,
@@ -61,12 +63,14 @@ function resolveDesktopWindowChromeState(
 export function resolveCurrentDesktopWindowChromeState(
   isMaximized: boolean,
   windowEffect: DesktopWindowEffect,
+  isTransforming = false,
 ): DesktopWindowChromeState {
   return resolveDesktopWindowChromeState(
     isMaximized,
     process.platform,
     readPlatformRelease(),
     windowEffect,
+    isTransforming,
   );
 }
 

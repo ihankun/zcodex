@@ -1,13 +1,13 @@
 # 本地定制变更记录（合并上游参考）
 
 > 本文件记录本 fork（**ZCodex**）相对上游 ZCode 的**全部**本地定制，处理合并冲突时先读它。
-> 上游基线：**ZCode v4.0.0 = `a4b44451`**（`chore: sync ZCode source v4.0.0`；上一基线 v3.18.2 = `fec97590`，已并入 dev）。
-> fork 版本号独立演进，当前 `1.6.2`（上游 v4.0.0 合并这一轮未随合并升版本）。
+> 上游基线：**ZCode v4.2.0 = `82a618d4`**（`chore: sync ZCode source v4.2.0`；上一基线 v4.0.0 = `a4b44451`，已并入 dev）。
+> fork 版本号独立演进，当前 `1.7.2`（上游 v4.2.0 合并这一轮未随合并升版本）。
 > **判定某处是不是本地定制，不要凭记忆**：上游提交就在本地对象库里，直接
 > `git diff c5904686 dev -- .` 即全部本地改动；
 > 只看「是否涉及 `.zcode` 字样」就能把约 2/3 的改动（数据目录改名）与真正的行为改动分开
 > （2026-09-30 实测：144 个修改文件中 99 个只改了字样）。
-> 最近复核：2026-11-24（v4.0.0 合并，见第七节）。
+> 最近复核：2026-12-08（v4.2.0 合并，见第七节）。
 
 ## 一、概览
 
@@ -432,6 +432,20 @@ Windows 包默认不启用签名（`ZCODE_ENABLE_WINDOWS_SIGN` 未设置，见 `
 `confirmLinuxPackageAuthorization`；系统包更新（deb/rpm）前提示可能需要管理员授权，用户选择稍后时
 保留 ready 包。该分支与本地 GitHub Release/手动安装链路不冲突，已整体保留；Windows 签名校验块仍按上一段
 替换为本地说明注释，不引入 `verifyWindowsAuthenticodeSignature`。
+
+**v4.2.0 的验签重构（仍未采纳，2026-12-08）**：上游 v4.2.0 把 Windows 验签扩展为
+`installVerification` 状态机（`verifying` / `invalid` / `unavailable`）、随包原生 helper
+`windows-update-signature/zcode-update-signature.exe` 和 PowerShell 兜底，并在
+`quitAndInstallUpdate` 里强制拦截。fork 的未签名安装包会因此无法自动安装，所以 `autoUpdater.ts`
+继续保留本地 GitHub Release/手动安装分支，**不引入**验签拦截。相应地：
+
+- `/packages/shared/src/update.ts` 与 UI（`updateStatusModel`、`UpdateStatusDialog*`）保留上游的
+  `installVerification` 字段与展示分支，但 main 进程从不赋值，属**休眠能力**；将来若启用签名发布，
+  只需在 `autoUpdater.ts` 恢复验签关口，不要重写 UI。
+- `onBeforeQuitAndInstall` 采纳上游的 `boolean` 返回约定：数据目录迁移或退出确认占用时返回 `false`，
+  安装流程回退到 idle 并保留已下载包；手动安装脚本同样在落 `pendingPostUpdateReleaseNotes` 之前检查该返回值。
+- 采纳上游 v4.2.0 的待安装回滚修复（ZCT-2124196508458708992）：伪 ready 不再直接 `downloadUpdate`，
+  改为一次清单确认；远端已撤下该版本时清除 pending；真实下载的 ready 包不受影响。
 
 #### 改动清单（合并冲突时保护本地版本）
 
@@ -1617,6 +1631,64 @@ CLI adapters 的 zod 3 → zod 4.6.5）。
 `mise.toml` 固定的 24.14.0 不一致，pnpm 报 `Unsupported engine` 警告，非代码问题。
 
 **版本**：上游为功能大版本，按第八节第 4 条发版时应升 minor（`1.6.x` → `1.7.0`）；本轮只合并不升版本。
+
+### 2026-12-08 上游 v4.0.0 → v4.2.0
+
+上游提交：`82a618d4 chore: sync ZCode source v4.2.0`（1315 文件，+137589/−14688）。
+
+**冲突 26 处（全部 content），处理方式：**
+
+| 文件/组                                                                                                                  | 冲突内容                                                                                               | 处理                                                                                                                                                                  |
+| ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `package.json`                                                                                                           | 上游改回 `zcode` / `4.2.0`                                                                             | 保留 `zcodex` / `1.7.2`；合并后依赖有更新，已执行 `pnpm install --frozen-lockfile`                                                                                    |
+| `ui/src/i18n/locales/*`（5 个既有语言包）                                                                                | 上游删除旧 worktree 弹窗文案、新增 `manage.*` 与验签文案、改写通知文案                                 | 冲突区取上游（旧弹窗已随上游删除），再按 2.7 重施品牌值；`git.managedWorktree.error.local-only` 等旧 key 随旧弹窗一并移除                                             |
+| `shared/src/update.ts`、`ui/src/updateStatusModel.ts`                                                                    | 本地 `manualInstaller` vs 上游 `installVerification`                                                   | 两边字段并存；main 不产生 `installVerification`（见 2.5）                                                                                                             |
+| `ui/src/UpdateStatusDialog.tsx`、`UpdateStatusDialogController.tsx`                                                      | 本地手动安装按钮/提示 vs 上游验签状态与按钮禁用                                                        | 合并：手动安装分支优先，其余走上游验签守卫与 `isActionDisabled`；「显示安装包」兜底入口保留                                                                           |
+| `desktop/src/main/autoUpdater.ts`                                                                                        | 上游验签/state rename/manifest provider vs 本地 GitHub feed/手动安装                                   | 以本地版本为准（2.5），只挑上游 ZCT-2124196508458708992 回滚修复与 `onBeforeQuitAndInstall` 的 `boolean` 延迟安装约定                                                 |
+| `desktop/src/main/desktopWindowChrome*.ts`、`desktopMainIpcPlatform.ts`                                                  | 本地窗口特效（acrylic/mica）与 sender 感知对话框 vs 上游 Linux 拖拽 clip-path、`UpdateDataBaseDir` IPC | 取并集：chrome state 增加 `isTransforming` 参数并保留 `windowEffect`；保留 `showOpenDialogForSender`，同时接入上游 `UpdateDataBaseDir` handler                        |
+| `desktop/src/main/index.ts`                                                                                              | 上游新增 `getWindowOverlayTheme` / `buildWindowsTitleBarOverlayColors` import                          | import 取并集（`applyAppIcon`/`guardWindowNavigation` 仍走本地注释块）；去掉 main 不支持的 `onInstallVerificationFailed` 参数                                         |
+| `desktop/src/main/exportLogs.ts`                                                                                         | 目录前缀 `.zcode` / `.zcodex` 与上游 `contentPolicy: "model-io"`                                       | 保留 `.zcodex/cli/rollout`，采纳 `contentPolicy`                                                                                                                      |
+| `services/src/paths.ts`、`setting/src/settingService.ts`                                                                 | 本地简化版 `copyDataDirectory` vs 上游带凭据/快照核验的数据目录迁移 v2                                 | 采纳上游完整迁移实现（含 `verifyDataDirectoryMigrationOnStartup`、recovery receipt），把 `appConfigPath` / `bootstrapSettingsFile` 改回 `.zcodex`，并保留桌面代管入口 |
+| `services/src/git/managed-worktree/CONTRACT.md`                                                                          | `list` vs 上游 `scan`                                                                                  | 取上游 `scan`（`ManagedWorktreesDialog` 已随上游删除）                                                                                                                |
+| `ui/src/WorkspaceHeaderSections.tsx`                                                                                     | HEAD 为空 vs 上游新增任务反馈入口                                                                      | 采纳上游 `handleOpenTaskFeedback`，并补回合并时漏掉的 `useFeedbackStore` / `buildTaskFeedbackDescription` import（typecheck 抓出）                                    |
+| `ui/src/v4/conversationProjectionStore.ts`                                                                               | 本地 `RUNTIME_RECYCLED_ERROR` 常量                                                                     | 保留本地常量                                                                                                                                                          |
+| `web/src/share-manage/ConversationShareManagePage.tsx`                                                                   | 本地内联 `ManageCopy` vs 上游抽到 `manageCopy.ts`                                                      | 采纳上游拆分，`manageCopy.ts` 内文案按 2.7 重施品牌值                                                                                                                 |
+| `ui/src/useTheme.ts`、`ui/src/i18n/.../SKILL.md`、`desktop/src/main/desktopHostProcess.ts`、`electron-builder.config.js` | import / 描述 / 遥测常量                                                                               | 取并集；`useTheme` 采纳上游 `useResolvedTheme`（system 跟随系统重渲染）与本地 `DesktopWindowEffect` 并存                                                              |
+
+**上游主要内容：**
+
+- **浏览器扩展 backend**：`packages/desktop/resources/chrome-extension`（MV3 扩展本体）、Main 的
+  `browserView/chromeExtension/**` bridge、设置页扩展安装/目录入口；扩展名仍是上游的
+  「ZCode Browser Bridge」，文案里保持这个正式名称。
+- **数据目录迁移 v2**：`services/src/paths.ts` 新增带 receipt/快照/恢复组的迁移核验，
+  `verifyDataDirectoryMigrationOnStartup` 在启动时校验；桌面新增 `PlatformChannels.UpdateDataBaseDir`
+  IPC（Main 直连 Host），Host 侧 `desktopDataDirectoryManaged` 时拒绝旧 RPC 迁移入口。
+- **CLI/Agent**：Google Gemini 协议与 `@ai-sdk/google`、skills 诊断与截断策略、子代理 runtime
+  重构、消息附件、reasoning 历史归一化、异常模型回退。
+- **UI**：5 个新 locale（es-ES / hi-IN / id-ID / pt-BR / tr-TR）、记忆管理、worktree 管理页重做、
+  更新验签状态展示、任务反馈入口。
+- **原生**：`scripts/windows-runtime-host/update-signature.cpp` 与
+  `prepare:windows-runtime-host --with-update-signature --ensure`。fork 按上游构建 helper，
+  但 `autoUpdater` 不启用验签拦截（2.5）。
+
+**本地适配（上游 v4.2.0 新增代码）：**
+
+- 新增 locale 按 2.7 重施品牌：`ZCode` → `ZCodex`（只改值）；并把 `~/.zcode/server`、
+  `.zcode/v2`、`~/.zcode/plugins`、设置同步目标目录改为 `.zcodex`；`.zcodeignore` 与扩展名保持原样。
+- `services/src/memory/memoryService.ts`：CLI 记忆根目录改为 `~/.zcodex/cli/memories/projects`
+  （fork CLI 原生配置目录为 `.zcodex/cli`）。
+- `scripts/cli-diagnostic-evidence-smoke.mjs`：归档前缀改为 `.zcodex/cli/*`，与 `exportLogs` 一致。
+- worktree 旧弹窗（`ManagedWorktreesDialog.tsx`、`useManagedWorktrees.ts`）随上游删除，对应语言包 key
+  一并清理；不是本地回归。
+
+**合并后自查（2026-12-08 实测）**：`pnpm install --frozen-lockfile` 通过；`pnpm typecheck` exit 0；
+`pnpm lint` **529 warnings / 0 errors**；`pnpm architecture:check --changed` 0 违规；
+`node scripts/check-i18n-locale-keys.mjs` 3265 个 id 全部可解析；第六节 ①/② grep 干净。
+
+**未执行**：桌面 E2E（本机无 Chromium，环境受限）；全量工程测试。环境噪音：本机 Node 24.18.0 与
+`mise.toml` 固定的 24.14.0 不一致，pnpm 报 `Unsupported engine` 警告，非代码问题。
+
+**版本**：上游为功能大版本，按第八节第 4 条发版时应升 minor（`1.7.x` → `1.8.0`）；本轮只合并不升版本。
 
 ## 八、注意事项
 

@@ -34,6 +34,7 @@ import {
   resolveDesktopZoomLevelFromFactor,
 } from "./desktopZoom.js";
 import { resolveCurrentDesktopWindowChromeState } from "./desktopWindowChromeState.js";
+import { attachLinuxWindowTransformState, isWindowTransforming } from "./desktopWindowTransform.js";
 import {
   MIN_DESKTOP_WINDOW_HEIGHT,
   MIN_DESKTOP_WINDOW_WIDTH,
@@ -80,7 +81,8 @@ function isCodingPlanEmbeddedWebviewSrc(src: string | undefined): boolean {
     ) {
       return false;
     }
-    if (url.pathname !== "/coding-plan") return false;
+    // 加油包是独立入口；此前只匹配套餐页，导致它未装载支付完成/关闭桥。
+    if (url.pathname !== "/coding-plan" && url.pathname !== "/coding-plan/credits") return false;
     const embedded = url.searchParams.get("embedded");
     return embedded === "app";
   } catch {
@@ -215,7 +217,11 @@ function syncDesktopWindowChromeState(
 
   targetWindow.webContents.send(
     PlatformChannels.DesktopWindowChromeStateChanged,
-    resolveCurrentDesktopWindowChromeState(targetWindow.isMaximized(), windowEffect),
+    resolveCurrentDesktopWindowChromeState(
+      targetWindow.isMaximized(),
+      windowEffect,
+      isWindowTransforming(targetWindow),
+    ),
   );
 }
 
@@ -750,6 +756,10 @@ export function createBrowserWindow(options: {
   });
   win.on("maximize", () => syncDesktopWindowChromeState(win, resolveCurrentWindowEffect()));
   win.on("unmaximize", () => syncDesktopWindowChromeState(win, resolveCurrentWindowEffect()));
+  // Linux：拖动 / 缩放期间外壳临时加 clip-path 兜底圆角（见 desktopWindowTransform.ts）
+  attachLinuxWindowTransformState(win, () =>
+    syncDesktopWindowChromeState(win, resolveCurrentWindowEffect()),
+  );
   attachWindowsWindowRepaint(win);
   // will-attach 与 did-attach 按顺序配对；队列元素记录 guest 种类，did-attach 据此分派策略。
   const pendingWebviewGuestKinds: Array<

@@ -15,6 +15,7 @@ import openAiLogo from "@/assets/provider-icons/model-provider-openai.png";
 import openAiLogoDark from "@/assets/provider-icons/model-provider-openai-dark.png";
 import anthropicLogoDark from "@/assets/provider-icons/model-provider-anthropic-dark.png";
 import xAiLogo from "@/assets/provider-icons/model-provider-xai.png";
+import googleLogo from "@/assets/provider-icons/model-provider-google.png";
 import xiaomiMimoLogo from "@/assets/provider-icons/model-provider-xiaomi-mimo.png";
 import startPlanLogo from "@/assets/provider-icons/model-provider-start-plan.png";
 import zaiLogo from "@/assets/provider-icons/model-provider-zai-app.png";
@@ -50,6 +51,7 @@ const BUILTIN_PROVIDER_LOGO_ASSETS: Readonly<Record<string, BuiltinProviderLogoA
   openai: { light: openAiLogo, dark: openAiLogoDark },
   anthropic: { light: anthropicLogo, dark: anthropicLogoDark },
   xai: { light: xAiLogo },
+  google: { light: googleLogo },
   openrouter: { light: openrouterLight, dark: openrouterDark },
   opencode: { light: opencodeLight, dark: opencodeDark },
   "tencent-cloud": { light: tencentCloudLogo },

@@ -75,4 +75,5 @@ export type UpdateStatePayload =
       channel?: ElectronReleaseChannel;
       releaseNotes?: PostUpdateReleaseNotesPayload;
       manualInstaller?: ManualUpdateInstallerPayload;
+      installVerification?: { kind: "verifying" | "invalid" | "unavailable" };
     };

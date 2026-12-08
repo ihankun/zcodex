@@ -83,7 +83,7 @@ let manualInstallerVersion: string | null = null;
 let manualInstallerFilePath: string | null = null;
 let manualUpdateDownloadAbort: AbortController | null = null;
 let manualUpdateInstallInFlight = false;
-let onBeforeQuitAndInstall: (() => void | Promise<void>) | undefined;
+let onBeforeQuitAndInstall: (() => void | boolean | Promise<void | boolean>) | undefined;
 const acknowledgedPostUpdateReleaseNotesVersions = new Set<string>();
 const cancelledDownloadTokens = new WeakSet<CancellationToken>();
 let pendingCancelledDownloadErrorCount = 0;
@@ -142,7 +142,7 @@ let forceAutoUpdateLastLoggedProgressBucket: number | null = null;
 
 interface InitAutoUpdaterOptions {
   enabled?: boolean;
-  onBeforeQuitAndInstall?: () => void | Promise<void>;
+  onBeforeQuitAndInstall?: () => void | boolean | Promise<void | boolean>;
   settingService?: SettingServiceLike;
   locale?: Locale;
   updateFeedSource?: RuntimeUpdateFeedSource;
@@ -555,19 +555,23 @@ async function quitAndInstallUpdate(rejectUnavailable = false, showLinuxAuthoriz
     readyUpdateVersion &&
     readyUpdateRestoredFromPendingReleaseNotes
   ) {
-    const restoredVersion = readyUpdateVersion;
-    const restoredReleaseNotes = readyUpdateReleaseNotes;
-    const restoredChannel = readyUpdateChannel ?? availableUpdateChannel;
-    logger.warn(
-      `[auto-update] restage restored pending update before install version=${restoredVersion}`,
+    // 修复原因（ZCT-2124196508458708992）：这里原先清掉伪 ready 后直接 downloadUpdate。
+    // 但 downloadUpdate 依赖本进程 checkForUpdates 写入的版本信息，而伪 ready 只来自持久化的
+    // pending 说明，本进程从未 check 过该版本；更新器必抛 "Please check update first"。
+    // 更新源回滚后（灰度撤回）该异常每次启动重复，pending 又没有任何清除路径，形成死循环。
+    //
+    // pending 只证明「曾经下载完成」，更新清单才是它是否仍有效的事实源。这里只发起一次确认，
+    // 由既有状态机裁决：远端仍提供 -> update-available 清伪 ready 并命中缓存重新下载；
+    // 远端已回滚 -> update-not-available 清除 pending。检查在途时复用在途的那次，不重复请求。
+    logger.info(
+      `[auto-update] confirm restored pending update before install version=${readyUpdateVersion}`,
     );
-    clearReadyUpdateState();
-    availableUpdateReleaseNotes = restoredReleaseNotes;
-    setAutoUpdaterMenuState(
-      buildUpdateAvailableState(restoredVersion, restoredReleaseNotes, restoredChannel),
-    );
-    if (await shouldAutoDownloadAndInstallUpdates(autoUpdaterSettingService)) {
-      downloadAvailableUpdate("restored-pending-install");
+    recheckAfterDownload?.("restored-pending-install");
+    // 确认完成前安装不可准入。必须 reject：返回成功 ACK 会让 renderer 认为安装已接管而丢弃这次点击。
+    if (rejectUnavailable) {
+      throw new Error(
+        `Update is not ready to install: confirming pending update version=${readyUpdateVersion}`,
+      );
     }
     return;
   }
@@ -621,12 +625,13 @@ async function quitAndInstallUpdate(rejectUnavailable = false, showLinuxAuthoriz
   // 如果仍然只靠 before-quit 去放行窗口 close，现有的“红绿灯关闭=隐藏窗口”逻辑会把退出拦住，
   // 表现成点击更新后界面消失但进程没退、安装流程也不再继续。
   // 这里先通知主进程进入“允许真正关窗”的状态，再把控制权交给 updater。
+  let canInstall: void | boolean;
   try {
     // Windows 更新会替换 resources/glm 等随包资源；
     // 若 quitAndInstall 先于 host/agent 子进程完成退出，安装器可能在文件仍被占用时开始覆盖，
     // 最终留下“应用能启动但 bundled agent 丢失”的半更新状态。
     // 这里显式等待主进程完成退出准备，再进入安装器，尽量把资源替换和子进程回收时序拉直。
-    await onBeforeQuitAndInstall?.();
+    canInstall = await onBeforeQuitAndInstall?.();
   } catch (error) {
     // 安装前退出准备是释放 host/agent 与 resources/glm 文件锁的硬前置条件。
     // 如果这里失败后仍启动安装器，Windows 可能在资源仍被占用时覆盖安装目录，形成半更新。
@@ -634,6 +639,18 @@ async function quitAndInstallUpdate(rejectUnavailable = false, showLinuxAuthoriz
     recoverFromFailedUpdateInstall();
     if (rejectUnavailable) {
       throw error;
+    }
+    return;
+  }
+
+  if (canInstall === false) {
+    // 尚未进入退出屏障。数据目录迁移或退出确认占用时保留已下载包，
+    // 不能走会直接重启的失败恢复路径。
+    quitAndInstallState = "idle";
+    if (rejectUnavailable) {
+      throw new Error(
+        "Update installation is deferred during data directory migration or quit confirmation",
+      );
     }
     return;
   }
@@ -1470,6 +1487,18 @@ async function installDownloadedUpdate(): Promise<void> {
   );
 
   try {
+    // 与 quitAndInstall 同一条前置：host/agent 子进程必须先退出，
+    // 否则脚本替换 bundle 时文件仍被占用，换完可能启动不起来。
+    // 先确认没有被迁移/退出确认占用，再落 pending 说明，避免中止后留下错误的待安装记录。
+    const canInstall = await onBeforeQuitAndInstall?.();
+    if (canInstall === false) {
+      manualUpdateInstallInFlight = false;
+      logger.info(
+        "[auto-update] manual install deferred during data directory migration or quit confirmation",
+      );
+      return;
+    }
+
     // 这次是真装：重启后的新版本要能看到「更新后说明」，所以在这里落 pending，
     // 而不是像纯手动拖拽那样刻意跳过（那份记录会被启动流程当成已暂存的更新）。
     if (autoUpdaterSettingService && menuState.releaseNotes) {
@@ -1485,9 +1514,6 @@ async function installDownloadedUpdate(): Promise<void> {
       );
     }
 
-    // 与 quitAndInstall 同一条前置：host/agent 子进程必须先退出，
-    // 否则脚本替换 bundle 时文件仍被占用，换完可能启动不起来。
-    await onBeforeQuitAndInstall?.();
     await startManualUpdateInstall({
       installerFilePath: manualInstallerFilePath,
       scriptPath,
@@ -2192,6 +2218,28 @@ export async function initAutoUpdater(options: InitAutoUpdaterOptions = {}): Pro
       logger.info(
         `[auto-update] already up to date (local=${getCurrentAppVersionForUpdate()}, remote=${info.version})`,
       );
+      if (
+        menuState.kind === "update-downloaded" &&
+        readyUpdateVersion &&
+        readyUpdateRestoredFromPendingReleaseNotes
+      ) {
+        // 修复原因（ZCT-2124196508458708992）：待安装状态是从持久化的 pending 说明恢复的，
+        // 不是本进程真实下载的。更新清单已不提供该版本（灰度撤回或回滚），安装所需的校验信息
+        // 随之失效，这个版本无法再安装。原先这里无条件保留 ready，pending 没有任何清除路径，
+        // 每次启动都会重新提示并安装失败。本进程真实下载的 ready 包完整可装，不走这条清除。
+        const staleVersion = readyUpdateVersion;
+        clearReadyUpdateState();
+        // clearReadyUpdateState 只清模块变量；menuState 仍是 update-downloaded，
+        // 不归位会被下面的「有可见目标」分支当成仍可安装而原样保留。
+        setAutoUpdaterMenuState({ kind: "idle", enabled: true });
+        clearPersistedPostUpdateReleaseNotesForVersion(
+          staleVersion,
+          "remote-no-longer-offers-pending-update",
+        );
+        logger.info(
+          `[auto-update] discard restored pending update; remote no longer offers it version=${staleVersion} remote=${info.version}`,
+        );
+      }
       if (readyUpdateVersion && isReadyUpdateCurrentTarget()) {
         setAutoUpdaterMenuState(buildUpdateDownloadedState(readyUpdateVersion));
         sendManualCheckResult({ kind: "ready", version: readyUpdateVersion });

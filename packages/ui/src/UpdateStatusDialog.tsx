@@ -13,9 +13,14 @@ import { Checkbox } from "@/components/ui/checkbox.js";
 import { Progress } from "@/components/ui/progress.js";
 import { MessageResponse } from "@/components/ai-elements/message.js";
 import type { IntlInstance } from "@/i18n/IntlProvider.js";
-import type { UpdateStatusDialogPhase } from "@/updateStatusModel.js";
+import type { UpdateStatusViewModel } from "@/updateStatusModel.js";
 
 const macosDockIconUrl = new URL("../../../public/icon_512@2x.png", import.meta.url).href;
+const installVerificationMessageIds = {
+  verifying: "updateDialog.verifyingInstaller",
+  unavailable: "updateDialog.installerVerificationUnavailable",
+  invalid: "updateDialog.installerSignatureInvalid",
+} as const;
 
 type LocalizedUpdateReleaseNotes = {
   markdown: string;
@@ -25,6 +30,7 @@ type LocalizedUpdateReleaseNotes = {
 export function UpdateStatusDialog({
   displayVersion,
   edgeToEdge = false,
+  installVerificationKind,
   intl,
   isUpdateActionPending,
   autoDownloadAndInstallUpdates,
@@ -48,6 +54,9 @@ export function UpdateStatusDialog({
 }: {
   displayVersion: string;
   edgeToEdge?: boolean;
+  installVerificationKind:
+    | NonNullable<UpdateStatusViewModel["installVerification"]>["kind"]
+    | undefined;
   intl: IntlInstance;
   isUpdateActionPending: boolean;
   autoDownloadAndInstallUpdates: boolean;
@@ -63,7 +72,7 @@ export function UpdateStatusDialog({
   onOpenReleaseNotesExternalUrl: (url: string) => void;
   onSkipUpdate: () => Promise<void>;
   open: boolean;
-  phase: UpdateStatusDialogPhase;
+  phase: UpdateStatusViewModel["dialogPhase"];
   progressLabel: string | null;
   progressValue: number;
   releaseDateLabel: string | null;
@@ -74,6 +83,8 @@ export function UpdateStatusDialog({
   const isDownloading = phase === "downloading";
   const isDownloaded = phase === "downloaded";
   const isManualInstall = manualInstaller !== null;
+  const isInvalidInstaller = installVerificationKind === "invalid";
+  const isActionDisabled = isUpdateActionPending || installVerificationKind === "verifying";
   const dialogTitleId = isDownloaded
     ? "updateDialog.readyTitle"
     : isDownloading
@@ -103,8 +114,8 @@ export function UpdateStatusDialog({
   );
   const contentClassName = cn(
     "max-h-[calc(100vh-2rem)] max-w-[calc(100vw-2rem)] overflow-hidden p-5 sm:max-w-lg",
-    hasMiddleContent
-      ? // 中间区域（更新说明/进度）用 minmax(0,1fr) 撑满并自行滚动，
+    hasMiddleContent || installVerificationKind
+      ? // 中间区域（更新说明/进度/验签结果）用 minmax(0,1fr) 撑满并自行滚动，
         // footer 永远留在最后一行，不会被说明文本顶出可视区域。
         "grid-rows-[auto_minmax(0,1fr)_auto]"
       : // 没有中间内容时不能继续使用 minmax(0,1fr)。
@@ -195,6 +206,21 @@ export function UpdateStatusDialog({
         </div>
       ) : null}
 
+      {isDownloaded ? (
+        <p
+          role="status"
+          className={
+            installVerificationKind
+              ? "min-h-0 overflow-y-auto text-ui-base leading-5 text-foreground [app-region:no-drag]"
+              : "sr-only"
+          }
+        >
+          {installVerificationKind
+            ? intl.formatMessage({ id: installVerificationMessageIds[installVerificationKind] })
+            : null}
+        </p>
+      ) : null}
+
       <div className={cn("[app-region:no-drag]", isDownloading ? "-mt-2" : null)}>
         {isBeforeDownload && !isManualInstall ? (
           <label className="mb-4 flex min-w-0 items-center gap-2 text-ui-base leading-5 text-foreground">
@@ -257,11 +283,15 @@ export function UpdateStatusDialog({
               variant="secondary"
               size="lg"
               className="h-9 px-4"
-              disabled={isUpdateActionPending}
+              disabled={isActionDisabled}
               onClick={() => onOpenChange(false)}
             >
               {intl.formatMessage({
-                id: isDownloading ? "updateDialog.backgroundDownload" : "updateDialog.later",
+                id: isDownloading
+                  ? "updateDialog.backgroundDownload"
+                  : isInvalidInstaller
+                    ? "updateDialog.keepCurrentVersion"
+                    : "updateDialog.later",
               })}
             </Button>
             {isDownloaded && isManualInstall && canAutoInstall ? (
@@ -276,12 +306,12 @@ export function UpdateStatusDialog({
                 {intl.formatMessage({ id: "updateDialog.showInstaller" })}
               </Button>
             ) : null}
-            {isDownloaded ? (
+            {isDownloaded && !isInvalidInstaller ? (
               <Button
                 type="button"
                 size="lg"
                 className="h-9 px-4"
-                disabled={isUpdateActionPending}
+                disabled={isActionDisabled}
                 onClick={() => void onInstallUpdate()}
               >
                 {intl.formatMessage({
@@ -289,7 +319,9 @@ export function UpdateStatusDialog({
                     ? canAutoInstall
                       ? "updateDialog.installAndRestart"
                       : "updateDialog.openInstaller"
-                    : "updateDialog.restartToUpdate",
+                    : installVerificationKind === "unavailable"
+                      ? "updateDialog.retryVerification"
+                      : "updateDialog.restartToUpdate",
                 })}
               </Button>
             ) : isDownloading ? (
@@ -303,7 +335,7 @@ export function UpdateStatusDialog({
               >
                 {intl.formatMessage({ id: "updateDialog.cancelDownload" })}
               </Button>
-            ) : (
+            ) : isBeforeDownload ? (
               <Button
                 type="button"
                 size="lg"
@@ -317,7 +349,7 @@ export function UpdateStatusDialog({
                     : "updateDialog.downloadAndUpdate",
                 })}
               </Button>
-            )}
+            ) : null}
           </div>
         </DialogFooter>
       </div>
