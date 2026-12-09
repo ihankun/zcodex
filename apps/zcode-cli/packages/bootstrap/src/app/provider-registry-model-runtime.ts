@@ -76,13 +76,12 @@ export class ApiProviderModelRuntime {
       modelId: registryModel.modelId,
       providerConfig: provider.config,
       modelConfig: config,
-      // 动态 requestAuth（JWT / 计划 Key / 卡 ID / OpenCode token）必须把承载它的 source
-      // 透传给 adapter。此门禁与 runner.ts 的 requestAuthRequired 一一对应：漏掉任一类型
-      // 都会让 runner 端在发送前抛 model_request_auth_missing。
-      ...((provider.config.access.type === "zhipu-account" &&
-        (provider.config.access.mode === "off-peak" ||
-          provider.config.access.mode === "highspeed")) ||
-      provider.config.access.type === "opencode-account"
+      // Off-Peak 与 Highspeed 靠执行作用域的动态 requestAuth（JWT / 计划 Key / 卡 ID）
+      // 发送，必须把承载它的 source 透传给 adapter。OpenCode 登录 Provider 走调用上下文的
+      // runtime header Port，不经过执行作用域 requestAuth。
+      ...(provider.config.access.type === "zhipu-account" &&
+      (provider.config.access.mode === "off-peak" ||
+        provider.config.access.mode === "highspeed")
         ? {
             requestDependencies: {
               requestAuth: {

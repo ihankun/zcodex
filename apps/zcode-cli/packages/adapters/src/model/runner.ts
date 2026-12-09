@@ -192,13 +192,13 @@ export class AiSdkModelAdapter {
       // 会落到下面的账号 runtime-header 刷新分支，把整包 requestAuth（含卡 ID）丢弃，加速请求因缺卡 ID/
       // 错误鉴权被 /api/v1/highspeed 网关判 401。两种派生免签模式必须同样消费执行作用域 Source。
       const requestAuthRequired =
-        (providerConfig.access.type === "zhipu-account" &&
-          (providerConfig.access.mode === "off-peak" ||
-            providerConfig.access.mode === "highspeed")) ||
-        providerConfig.access.type === "opencode-account";
+        providerConfig.access.type === "zhipu-account" &&
+        (providerConfig.access.mode === "off-peak" ||
+          providerConfig.access.mode === "highspeed");
       // 调用级 runtime header Port 只服务绑定完整 Account Access 的账号型 Model；
       // 普通 API-key Model 若也消费该 Port，会把静态鉴权误送到 Host 刷新并在请求前失败。
-      // 派生模式保留执行作用域票据/卡身份；Off-Peak 的 PAT 仍逐请求向原账号 owner 刷新。
+      // 派生模式保留执行作用域票据/卡身份；OpenCode 登录与 Zhipu 普通账号一样，
+      // 通过调用上下文里的 runtime header Port 逐 attempt 取 token，不使用初始 requestAuth。
       const refreshRuntimeHeadersBeforeAttempt = requestAuthRequired
         ? async (input: ModelRequestAuthSourceInput) => {
             const requestAuth = await requestAuthDependency?.source?.resolve(input);
@@ -220,7 +220,8 @@ export class AiSdkModelAdapter {
                 : requestAuth;
             return { headersApplied: true, requestAuth: refreshedAuth };
           }
-        : providerConfig.access.type === "zhipu-account"
+        : providerConfig.access.type === "zhipu-account" ||
+            providerConfig.access.type === "opencode-account"
           ? (contextRefreshRuntimeHeadersBeforeAttempt ??
             (async () => {
               throw new ModelProtocolError(
