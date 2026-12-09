@@ -3118,8 +3118,10 @@ export function createLocalServices(options: {
         accountRequestAuthService,
         zcodeAgentService,
         officialMcpCredentialSource,
-        // 第三方 provider（DeepSeek / OpenCode Go）的余量查询要读该 provider 配置里的 API Key。
+        // 第三方 provider 的余量查询：普通 API Key 读 provider 配置，OpenCode 浏览器登录读 Host token。
         providerSettingsService: providerRuntime.providerSettings,
+        resolveOpencodeAccessToken: async () =>
+          (await opencodeAccountService.resolveRequestAuth()).apiKey,
       }),
     )
     .register(ICodingPlanSubscriptionService, codingPlanSubscriptionService)

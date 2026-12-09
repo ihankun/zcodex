@@ -106,7 +106,12 @@ export interface UsageEntitlementSnapshot {
   /** 当前额度响应的服务端时间（毫秒）；与本地快照生成时间 generatedAt 分离。 */
   serverTime?: number;
   authenticated: boolean;
-  unavailableReason?: "not_authenticated" | "not_configured" | "no_plan" | "unavailable";
+  unavailableReason?:
+    | "not_authenticated"
+    | "not_configured"
+    | "not_signed_in"
+    | "no_plan"
+    | "unavailable";
   /** 无可用 Start Plan 时，保留明确过期原因用于展示。 */
   startPlanExpired?: boolean;
   /** 团队订阅明确失效的原因，仅与 no_plan 一起返回。 */

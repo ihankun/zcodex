@@ -21,12 +21,14 @@ export interface ProviderBalanceSource {
 
 /**
  * OpenCode Go 的三种 API 形态（chat / messages / responses）是同一个服务的不同协议，
- * 共用同一个用量端点，因此都算支持。
+ * 共用同一个用量端点，因此都算支持。`opencode-go-account` 是浏览器登录入口，
+ * 同一个 workspace 的用量也走同一端点，只是鉴权来自 Host 的 OAuth token。
  *
  * OpenCode Zen（`opencode-zen-*`）**不在名单内**：其用量端点未经验证，宁可不显示余量段，
  * 也不要显示一个必然失败的错误。
  */
 const OPENCODE_GO_PROVIDER_IDS = [
+  "opencode-go-account",
   "opencode-go-chat",
   "opencode-go-messages",
   "opencode-go-responses",

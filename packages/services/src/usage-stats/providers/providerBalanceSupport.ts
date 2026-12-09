@@ -10,6 +10,7 @@ export const PROVIDER_BALANCE_TIMEOUT_MS = 7_000;
 export type ProviderBalanceUnavailableReason =
   | "not_authenticated"
   | "not_configured"
+  | "not_signed_in"
   | "no_plan"
   | "unavailable";
 

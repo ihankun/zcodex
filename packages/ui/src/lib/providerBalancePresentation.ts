@@ -69,6 +69,8 @@ export function resolveProviderBalanceUnavailableMessageKey(reason: string | und
       return "settings.modelProvider.providerBalance.unavailable.notConfigured";
     case "not_authenticated":
       return "settings.modelProvider.providerBalance.unavailable.notAuthenticated";
+    case "not_signed_in":
+      return "settings.modelProvider.providerBalance.unavailable.notSignedIn";
     case "no_plan":
       return "settings.modelProvider.providerBalance.unavailable.noPlan";
     default:

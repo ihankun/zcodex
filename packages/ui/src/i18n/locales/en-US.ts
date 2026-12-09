@@ -9486,6 +9486,7 @@ const enUS: Record<string, string> = {
   "settings.modelProvider.opencodeLogin.genericError": "OpenCode sign-in did not complete.",
   "settings.modelProvider.opencodeLogin.invalidResponse":
     "OpenCode returned an invalid authorization response.",
+  "settings.modelProvider.providerBalance.unavailable.notSignedIn": "Sign in to OpenCode first",
 };
 
 export default enUS;

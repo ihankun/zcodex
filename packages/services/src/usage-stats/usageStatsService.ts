@@ -54,6 +54,8 @@ interface UsageStatsServiceDependencies {
    * 缺省时这些 provider 一律回「未配置」，既有装配（含单测）行为不变。
    */
   providerSettingsService?: Pick<IProviderSettingsService, "getView">;
+  /** OpenCode Go 浏览器登录 Provider 的余量查询使用 Host 的 OAuth access token。 */
+  resolveOpencodeAccessToken?: () => Promise<string | null>;
 }
 
 const CODING_PLAN_REGULAR_TPS_CACHE_MS = 5 * 60_000;
@@ -65,29 +67,71 @@ function isCodingPlanProviderId(providerId: string | undefined): boolean {
 /**
  * 读取第三方 provider 余量查询所需的凭据与展示名。
  *
- * 只认普通 `api-key`：`zhipu-account` / `zhipu-coding-plan-api-key` 属于 GLM 账号体系，
- * 拿它们的凭据去请求第三方余额接口既语义错误，也会把账号 token 发给别的 host。
+ * 普通 `api-key` 与 OpenCode Go 浏览器登录（`opencode-account`）允许查询；
+ * `zhipu-account` / `zhipu-coding-plan-api-key` 属于 GLM 账号体系，拿它们的凭据去请求
+ * 第三方余额接口既语义错误，也会把账号 token 发给别的 host。
  * 读设置视图失败时用 `lookupFailed` 区分「确实没配」与「暂时读不到」——两者的用户文案不同。
  */
 async function resolveProviderBalanceCredentials(
   providerSettingsService: Pick<IProviderSettingsService, "getView"> | undefined,
   providerId: string,
-): Promise<{ apiKey: string | null; providerName: string | null; lookupFailed: boolean }> {
+  resolveOpencodeAccessToken: (() => Promise<string | null>) | undefined,
+): Promise<{
+  apiKey: string | null;
+  providerName: string | null;
+  lookupFailed: boolean;
+  credentialKind: "api-key" | "opencode-account" | null;
+  tokenError?: boolean;
+}> {
   if (!providerSettingsService) {
-    return { apiKey: null, providerName: null, lookupFailed: true };
+    return { apiKey: null, providerName: null, lookupFailed: true, credentialKind: null };
   }
 
   try {
     const view = await providerSettingsService.getView();
     const provider = view.providers.find((candidate) => candidate.providerId === providerId);
     if (!provider) {
-      return { apiKey: null, providerName: null, lookupFailed: false };
+      return { apiKey: null, providerName: null, lookupFailed: false, credentialKind: null };
     }
     const access = provider.effectiveConfig.access;
-    const apiKey = access?.type === "api-key" ? (access.apiKey ?? null) : null;
-    return { apiKey, providerName: provider.providerName ?? null, lookupFailed: false };
+    const providerName = provider.providerName ?? null;
+    if (access?.type === "opencode-account") {
+      if (!resolveOpencodeAccessToken) {
+        return {
+          apiKey: null,
+          providerName,
+          lookupFailed: false,
+          credentialKind: "opencode-account",
+        };
+      }
+      try {
+        const token = (await resolveOpencodeAccessToken())?.trim() || null;
+        return {
+          apiKey: token,
+          providerName,
+          lookupFailed: false,
+          credentialKind: "opencode-account",
+        };
+      } catch {
+        // 登录失效/刷新失败不能当成「未配置」，否则用户会去检查一个不存在的 API Key。
+        return {
+          apiKey: null,
+          providerName,
+          lookupFailed: false,
+          credentialKind: "opencode-account",
+          tokenError: true,
+        };
+      }
+    }
+    const apiKey = access?.type === "api-key" ? (access.apiKey?.trim() ?? "") || null : null;
+    return {
+      apiKey,
+      providerName,
+      lookupFailed: false,
+      credentialKind: apiKey ? "api-key" : null,
+    };
   } catch {
-    return { apiKey: null, providerName: null, lookupFailed: true };
+    return { apiKey: null, providerName: null, lookupFailed: true, credentialKind: null };
   }
 }
 
@@ -203,12 +247,14 @@ export function createUsageStatsService(
       request: UsageEntitlementRequest = {},
     ): Promise<UsageEntitlementSnapshot> {
       const preferredProviderId = request.preferredProviderId?.trim();
-      // 第三方 provider（DeepSeek / OpenCode Go）走独立的派发表：它们的鉴权是配置里的普通
-      // API Key，与 GLM 的账号体系不共用；名单只有一份真相（shared 的 PROVIDER_BALANCE_SOURCES）。
+      // 第三方 provider（DeepSeek / OpenCode Go）走独立的派发表：普通 API Key 与
+      // OpenCode 浏览器登录的 Host token 都与 GLM 账号体系不共用；名单只有一份真相
+      // （shared 的 PROVIDER_BALANCE_SOURCES）。
       if (preferredProviderId && providerSupportsBalanceQuery(preferredProviderId)) {
         const credentials = await resolveProviderBalanceCredentials(
           dependencies.providerSettingsService,
           preferredProviderId,
+          dependencies.resolveOpencodeAccessToken,
         );
         if (credentials.lookupFailed) {
           return buildProviderBalanceSnapshot({
@@ -216,6 +262,14 @@ export function createUsageStatsService(
             providerName: credentials.providerName,
             authenticated: false,
             unavailableReason: "unavailable",
+          });
+        }
+        if (credentials.credentialKind === "opencode-account" && !credentials.apiKey) {
+          return buildProviderBalanceSnapshot({
+            providerId: preferredProviderId,
+            providerName: credentials.providerName,
+            authenticated: false,
+            unavailableReason: credentials.tokenError ? "unavailable" : "not_signed_in",
           });
         }
         return queryProviderBalance({
