@@ -1156,6 +1156,10 @@ interface CreateZCodeAgentServiceBaseOptions extends Omit<
   /** Desktop Host 注入：Agent 插件推荐事实在此单点转成插件业务埋点。 */
   reportPluginTelemetryEvent?: (event: RendererTelemetryEventPayload) => void;
   accountProviderConfigSource?: ProviderSource<AccountProviderConfigSnapshot>;
+  /** OpenCode Go 登录 Provider 的请求期 token 解析；不经过 Zhipu 套餐 access。 */
+  resolveOpencodeAccountRequestAuth?: (
+    providerId: string,
+  ) => Promise<AccountRequestAuthMaterial | undefined>;
   /** Desktop Host 请求 Main 登记 Agent 已授权的精确本地视频路径。 */
   authorizeLocalMediaPreviewPath?: (path: string) => Promise<string>;
   modelSelectionReadinessSource?: ModelSelectionReadinessSource;
@@ -1738,6 +1742,7 @@ export function createZCodeAgentService(
   const accountConfigReceivedRevisionByClient = new WeakMap<ZCodeProtocolClient, string>();
   const sessionTraceIdBySessionKey = new Map<string, TraceId>();
   const accountRequestAuthService = options?.accountRequestAuthService;
+  const resolveOpencodeAccountRequestAuth = options?.resolveOpencodeAccountRequestAuth;
   const accountProviderConfigSource = options?.accountProviderConfigSource;
   const modelSelectionReadinessSource = options?.modelSelectionReadinessSource;
   const sessionRuntimePreferencesAuthority = options?.sessionRuntimePreferencesAuthority ?? "local";
@@ -1797,6 +1802,14 @@ export function createZCodeAgentService(
   async function resolveAccountRequestAuth(
     request: ZCodeProviderRuntimeHeadersRequestParams,
   ): Promise<AccountRequestAuthMaterial | undefined> {
+    // OpenCode Go 登录 Provider 的 token 属于 Host 的 OpenCode 账号，不是 Zhipu 套餐 access。
+    // 协议用独立标记区分，避免把两种账号域混进同一套 planKind/scope 解析。
+    if (request.opencodeAccount) {
+      if (!resolveOpencodeAccountRequestAuth) {
+        throw new Error("OpenCode account request auth resolver is unavailable");
+      }
+      return resolveOpencodeAccountRequestAuth(request.providerId);
+    }
     if (!request.accountAccess || !accountRequestAuthService) {
       return undefined;
     }

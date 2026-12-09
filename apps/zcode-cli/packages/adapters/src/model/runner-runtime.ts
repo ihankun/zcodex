@@ -32,6 +32,8 @@ export interface AiSdkModelTextRequest extends ModelTextRequest {
   // 必须在每个 attempt 发送前给 core/host 一个刷新机会。
   refreshRuntimeHeadersBeforeAttempt?: (input: {
     accountAccess?: ZCodeProviderAccountAccess;
+    /** OpenCode Go 登录 Provider 的请求期 token 刷新；不携带账号套餐字段。 */
+    opencodeAccount?: true;
     expectedAccountScope?: string;
     rejectedProjectTokenFingerprint?: string;
     attempt: number;

@@ -9,12 +9,14 @@ import {
   completeModelPropertiesDataSchema,
   completeModelOptionSpecsDataSchema,
   completeModelConfigDataSchema,
+  completeModelApiDataSchema,
   type enumOptionSpecDataSchema,
   type limitOptionSpecDataSchema,
   type modelInputFormatDataSchema,
   type modelOutputFormatDataSchema,
   type modelPropertiesDataSchema,
   type modelOptionSpecsDataSchema,
+  modelApiDataSchema,
   type modelConfigDataSchema,
 } from "@zcode/shared/model-config";
 import { validateConfigSchema } from "./schema-validation.js";
@@ -275,7 +277,48 @@ export class ModelOptionSpecsConfig extends ConfigOverlay<ModelOptionSpecsConfig
   }
 }
 
-export type ModelConfigInput = Omit<ModelConfigObject, "properties" | "optionSpecs"> & {
+export type ModelApiConfigInput = Readonly<z.infer<typeof modelApiDataSchema>>;
+
+/**
+ * 模型级 API 覆盖。只有受管 Provider 的同步流程会写它；
+ * 普通 Provider 不设置该字段，继续使用 Provider 级 API。
+ */
+export class ModelApiConfig extends ConfigOverlay<ModelApiConfig> {
+  readonly type?: ModelApiConfigInput["type"];
+  readonly baseUrl?: ModelApiConfigInput["baseUrl"];
+  readonly headers?: ModelApiConfigInput["headers"];
+
+  constructor(input: ModelApiConfigInput = {}) {
+    super();
+    this.type = input.type;
+    this.baseUrl = input.baseUrl;
+    this.headers = input.headers ? Object.freeze({ ...input.headers }) : input.headers;
+    Object.freeze(this);
+  }
+
+  overlay(next: ModelApiConfig): ModelApiConfig {
+    return new ModelApiConfig({
+      type: this.overlayValue(this.type, next.type),
+      baseUrl: this.overlayValue(this.baseUrl, next.baseUrl),
+      headers: this.overlayValue(this.headers, next.headers),
+    });
+  }
+
+  toJSON(): ModelApiConfigInput {
+    return objectWithoutUndefined({
+      type: this.type,
+      baseUrl: this.baseUrl,
+      headers: this.headers,
+    }) as ModelApiConfigInput;
+  }
+
+  validateComplete(path: readonly string[] = []): readonly ConfigValidationIssue[] {
+    return validateConfigSchema(completeModelApiDataSchema, this.toJSON(), path, true);
+  }
+}
+
+export type ModelConfigInput = Omit<ModelConfigObject, "properties" | "optionSpecs" | "api"> & {
+  readonly api?: ModelApiConfig | null;
   readonly properties?: ModelPropertiesConfig | null;
   readonly optionSpecs?: ModelOptionSpecsConfig | null;
 };
@@ -285,6 +328,7 @@ export type ModelConfigObject = Readonly<z.infer<typeof modelConfigDataSchema>>;
 export class ModelConfig extends ConfigOverlay<ModelConfig> {
   readonly enabled?: ModelConfigObject["enabled"];
   readonly displayName?: ModelConfigObject["displayName"];
+  readonly api?: ModelApiConfig | null;
   readonly properties?: ModelPropertiesConfig | null;
   readonly optionSpecs?: ModelOptionSpecsConfig | null;
 
@@ -292,6 +336,7 @@ export class ModelConfig extends ConfigOverlay<ModelConfig> {
     super();
     this.enabled = input.enabled;
     this.displayName = input.displayName;
+    this.api = input.api;
     this.properties = input.properties;
     this.optionSpecs = input.optionSpecs;
     Object.freeze(this);
@@ -305,6 +350,7 @@ export class ModelConfig extends ConfigOverlay<ModelConfig> {
     return new ModelConfig({
       enabled: config.enabled,
       displayName: config.displayName,
+      api: config.api == null ? config.api : new ModelApiConfig(config.api),
       properties:
         config.properties == null
           ? config.properties
@@ -320,6 +366,7 @@ export class ModelConfig extends ConfigOverlay<ModelConfig> {
     return new ModelConfig({
       enabled: this.overlayValue(this.enabled, next.enabled),
       displayName: this.overlayValue(this.displayName, next.displayName),
+      api: this.overlayConfig(this.api, next.api),
       properties: this.overlayConfig(this.properties, next.properties),
       optionSpecs: this.overlayConfig(this.optionSpecs, next.optionSpecs),
     });
@@ -333,6 +380,7 @@ export class ModelConfig extends ConfigOverlay<ModelConfig> {
     return objectWithoutUndefined({
       enabled: this.enabled,
       displayName: this.displayName,
+      api: this.api?.toJSON() ?? this.api,
       properties: this.properties?.toJSON() ?? this.properties,
       optionSpecs: this.optionSpecs?.toJSON() ?? this.optionSpecs,
     });

@@ -319,6 +319,57 @@ export class ProviderConfigService implements ProviderSource<ProviderConfigSnaps
     });
   }
 
+  /**
+   * 账号同步入口：一次事务替换某个 Provider 的个人模型集合。
+   * 保留仍存在模型的用户 enabled 状态与顺序；新模型默认启用；已移除模型连同规则一起删除。
+   */
+  async syncPersonalModels(
+    providerId: ProviderId,
+    models: readonly { readonly modelId: ModelId; readonly config: ModelConfig }[],
+    membership?: ProviderModelMembership,
+  ): Promise<ProviderConfigLayerSnapshot> {
+    const normalizedProviderId = normalizeId("providerId", providerId);
+    const zcodeBuiltin = await this.#zcodeBuiltinSource.read();
+    return this.#updatePersonal((current) => {
+      assertMembershipCurrent(membership, normalizedProviderId, current);
+      const provider = writableProviderOverlay(zcodeBuiltin, current, normalizedProviderId);
+      const builtinModelIds =
+        membership?.inheritedModelIds ??
+        resolveProviderBuiltinModelIds(zcodeBuiltin, current.providers, normalizedProviderId);
+      const builtinIds = new Set(builtinModelIds);
+      const configByModelId = new Map<ModelId, ModelConfig>();
+      for (const entry of models) {
+        const modelId = normalizeId("modelId", entry.modelId);
+        if (builtinIds.has(modelId)) continue;
+        configByModelId.set(modelId, entry.config);
+      }
+      const nextModelIds = uniqueInOrder([...configByModelId.keys()]);
+      let nextModels = current.models.deleteExactForProvider(normalizedProviderId);
+      for (const modelId of nextModelIds) {
+        const config = configByModelId.get(modelId);
+        if (!config) continue;
+        const previousEnabled = current.models.getExact(normalizedProviderId, modelId)?.enabled;
+        nextModels = nextModels.setExact(
+          normalizedProviderId,
+          modelId,
+          config.overlay(new ModelConfig({ enabled: previousEnabled ?? true })),
+        );
+      }
+      return {
+        providers: current.providers.set(
+          normalizedProviderId,
+          provider
+            .withPersonalModelIds(nextModelIds)
+            .withModelOrder(
+              normalizeModelOrder(builtinModelIds, nextModelIds, provider.modelOrder ?? []),
+            ),
+        ),
+        models: nextModels,
+        providerOrder: current.providerOrder,
+      };
+    });
+  }
+
   async addPersonalModel(
     providerId: ProviderId,
     modelId: ModelId,
@@ -510,10 +561,19 @@ export class ProviderConfigService implements ProviderSource<ProviderConfigSnaps
         );
         models = models.renameExactModel(normalizedProviderId, originalId, nextId);
       }
+      // 模型元数据编辑器只编辑能力/参数，不暴露模型级 api。受管 Provider 的
+      // 协议路由由同步写入，编辑草稿不能因为缺少该字段而把模型退回 Provider 级 API。
+      const previousApi =
+        current.models.getExact(normalizedProviderId, originalId)?.api ??
+        current.models.getExact(normalizedProviderId, nextId)?.api;
+      const savedConfig =
+        config.api === undefined && previousApi != null
+          ? config.overlay(new ModelConfig({ api: previousApi }))
+          : config;
       models =
-        recommended && isStructurallyEmpty(config.toJSON())
+        recommended && isStructurallyEmpty(savedConfig.toJSON())
           ? models.deleteExact(normalizedProviderId, nextId)
-          : models.setExact(normalizedProviderId, nextId, config, recommended);
+          : models.setExact(normalizedProviderId, nextId, savedConfig, recommended);
       return { providers, models, providerOrder: current.providerOrder };
     });
   }

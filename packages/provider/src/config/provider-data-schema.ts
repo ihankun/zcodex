@@ -1,14 +1,9 @@
 import { z } from "zod";
 import { sparseShape } from "@zcode/shared/config-schema";
+import { modelApiTypeDataSchema } from "@zcode/shared/model-config";
 
-export const providerApiTypeDataSchema = z.enum([
-  "anthropic-messages",
-  "openai-chat-completions",
-  "openai-responses",
-  // 2026-12-01 新增 Google 原生协议，见 apps/zcode-cli/docs/design/v2/model/google-gemini-protocols.md
-  "google-interactions",
-  "google-generative-ai",
-]);
+// Provider 与 Model 共用同一份协议枚举，避免模型级 api 与 Provider 级 api 漂移。
+export const providerApiTypeDataSchema = modelApiTypeDataSchema;
 export const providerGroupDataSchema = z.enum([
   "standard-personal",
   "zai-family",
@@ -57,13 +52,33 @@ export const zhipuAccountAccessDataSchema = z
     type: completeZhipuAccountAccessDataSchema.shape.type,
   })
   .strict();
+
+/**
+ * OpenCode Console 设备码登录的 Provider。
+ * entitled 是 Account Overlay 的运行时事实，个人配置与模板不写入。
+ */
+export const completeOpencodeAccountAccessDataSchema = z
+  .object({
+    type: z.literal("opencode-account"),
+    entitled: z.boolean(),
+  })
+  .strict();
+export const opencodeAccountAccessDataSchema = z
+  .object({
+    ...sparseShape(completeOpencodeAccountAccessDataSchema.shape),
+    type: completeOpencodeAccountAccessDataSchema.shape.type,
+  })
+  .strict();
+
 export const providerAccessDataSchema = z.discriminatedUnion("type", [
   apiKeyAccessDataSchema,
   zhipuAccountAccessDataSchema,
+  opencodeAccountAccessDataSchema,
 ]);
 export const completeProviderAccessDataSchema = z.discriminatedUnion("type", [
   completeApiKeyAccessDataSchema,
   completeZhipuAccountAccessDataSchema,
+  completeOpencodeAccountAccessDataSchema,
 ]);
 
 export const completeProviderApiDataSchema = z

@@ -63,6 +63,14 @@ export interface AccountProviderConnectionResolverOptions {
     family: ProviderFamilyDomain,
   ) => Promise<OAuthStartPlanMaterial | null>;
   readonly resolveFamilyAvailability: AccountProviderFamilyAvailabilityResolver;
+  /** OpenCode Go 登录 Provider 的账号事实；未装配时只能 fail-closed。 */
+  readonly opencodeAccount?: {
+    getStatus(): Promise<{
+      readonly availability: "available" | "unavailable" | "unknown";
+      readonly unavailableReason?: AccountProviderUnavailableReason;
+      readonly orgId?: string;
+    }>;
+  };
 }
 
 export interface CodingPlanFamilyAvailabilityResolverOptions {
@@ -304,6 +312,36 @@ export function createAccountProviderConnectionResolver(
         ...(resetPrevious ? { resetPrevious: true } : {}),
       });
     }
+
+    // OpenCode Go 登录不是 Zhipu 套餐：只要 Host 有有效凭据就 entitled；刷新失败
+    // 必须显式 unavailable，让 Registry 撤回模型并让设置页提示重新登录。
+    const opencodeProviders = configuredProviders
+      .entries()
+      .filter(([, config]) => config.access?.type === "opencode-account");
+    if (opencodeProviders.length > 0) {
+      const status = await options.opencodeAccount?.getStatus();
+      for (const [providerId] of opencodeProviders) {
+        if (!status || status.availability === "unknown") {
+          connections.push({ providerId, status: "unknown" });
+          continue;
+        }
+        if (status.availability === "available") {
+          connections.push({
+            providerId,
+            status: "available",
+            ...(status.orgId ? { connectionKey: status.orgId } : {}),
+            current: true,
+          });
+          continue;
+        }
+        connections.push({
+          providerId,
+          status: "unavailable",
+          unavailableReason: status.unavailableReason ?? "not-authenticated",
+        });
+      }
+    }
+
     // 权益查询可能跨越切账号/套餐，旧设置与新身份会被拼成可发布结果。
     // 发布前核对本轮作用域；失败时也不能推进 previousScopes，否则下一轮会把
     // 未发布的账号误认作 last-known-good。重试继续由现有刷新事件驱动。

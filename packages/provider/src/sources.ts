@@ -1,4 +1,5 @@
 import {
+  OpencodeAccountAccessConfig,
   ProviderConfig,
   ProviderConfigMap,
   ProviderTemplateMap,
@@ -35,19 +36,32 @@ export interface AccountProviderConfigSnapshot {
 export function createFailClosedAccountProviderConfigSnapshot(
   config: ProviderConfigSnapshot,
 ): AccountProviderConfigSnapshot {
+  const effectiveProviders = config.zcodeBuiltinProviders.overlay(config.personalProviders);
   const unentitledProviders = new ProviderConfigMap(
-    config.zcodeBuiltinProviders.entries().flatMap(([providerId, provider]) =>
-      provider.access?.type === "zhipu-account"
-        ? ([
-            [
-              providerId,
-              new ProviderConfig({
-                access: new ZhipuAccountAccessConfig({ entitled: false }),
-              }),
-            ],
-          ] as const)
-        : [],
-    ),
+    effectiveProviders.entries().flatMap(([providerId, provider]) => {
+      const access = provider.access;
+      if (access?.type === "zhipu-account") {
+        return [
+          [
+            providerId,
+            new ProviderConfig({
+              access: new ZhipuAccountAccessConfig({ entitled: false }),
+            }),
+          ] as const,
+        ];
+      }
+      if (access?.type === "opencode-account") {
+        return [
+          [
+            providerId,
+            new ProviderConfig({
+              access: new OpencodeAccountAccessConfig({ entitled: false }),
+            }),
+          ] as const,
+        ];
+      }
+      return [];
+    }),
   );
   return createAccountProviderConfigSnapshot(config.zcodeBuiltinRevision, unentitledProviders);
 }

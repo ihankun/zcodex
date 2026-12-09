@@ -7,8 +7,11 @@ import {
   ProviderSettingsFacade,
   createFailClosedAccountProviderConfigSnapshot,
   type AccountProviderConfigSnapshot,
+  type ModelConfigObject,
   type ProviderConfigSnapshot,
+  type ProviderId,
   type ProviderSettingsMutationTarget,
+  type ProviderSettingsView,
   type ProviderSource,
 } from "@zcode/provider";
 import {
@@ -20,10 +23,19 @@ import {
   createModelSelectionService,
   createProviderSettingsService,
   type IModelSelectionService,
+  type IOpencodeAccountControl,
   type IProviderSettingsService,
   type ModelSelectionConfiguredDefaultSource,
+  type OpencodeAccountStatusView,
+  type OpencodeLoginBeginView,
+  type OpencodeLoginPollView,
   type ProviderSettingsConnectivityTester,
 } from "./providerFacadeServices.js";
+import {
+  OpencodeAccountError,
+  type OpencodeAccountService,
+  type OpencodeWorkspaceModel,
+} from "./opencodeAccountService.js";
 import { createServiceLogger } from "#src/logger/serviceLogger.js";
 
 const log = createServiceLogger("provider-runtime");
@@ -31,6 +43,7 @@ const log = createServiceLogger("provider-runtime");
 export interface ProviderRuntimeOptions extends ProviderConfigRuntimeOptions {
   readonly accountSource?: RefreshableProviderSource<AccountProviderConfigSnapshot>;
   readonly testConnectivity?: ProviderSettingsConnectivityTester;
+  readonly opencodeAccount?: OpencodeAccountService;
 }
 
 export interface ProviderRuntimeDependencies {
@@ -38,6 +51,7 @@ export interface ProviderRuntimeDependencies {
   readonly accountSource?: RefreshableProviderSource<AccountProviderConfigSnapshot>;
   readonly disposeAccountSource?: () => void;
   readonly testConnectivity?: ProviderSettingsConnectivityTester;
+  readonly opencodeAccount?: OpencodeAccountService;
   readonly modelSelectionConfiguredDefaultSource?: ModelSelectionConfiguredDefaultSource;
   readonly disposeModelSelectionConfiguredDefaultSource?: () => void;
 }
@@ -73,6 +87,7 @@ export class ProviderRuntime {
   readonly #disposeBuiltinRecovery: () => void;
   readonly #modelSelectionRuntime: IModelSelectionService & { dispose(): void };
   readonly #disposeModelSelectionConfiguredDefaultSource?: () => void;
+  readonly #disposeOpencodeAccountChange?: () => void;
   #startPromise: ReturnType<ProviderRegistryService["start"]> | null = null;
   #disposed = false;
 
@@ -104,10 +119,24 @@ export class ProviderRuntime {
     );
     const ensureReady = () => this.start();
     const settingsFacade = new ProviderSettingsFacade(this.registryService, mutations);
+    const opencodeAccountControl = dependencies.opencodeAccount
+      ? createOpencodeAccountControl({
+          account: dependencies.opencodeAccount,
+          facade: settingsFacade,
+          refreshAccountSource: () => accountSource.refresh?.("opencode-account"),
+        })
+      : undefined;
+    // 登录、退出、请求期刷新都会改变账号事实；Account Overlay 必须跟同一份凭据更新。
+    this.#disposeOpencodeAccountChange = dependencies.opencodeAccount?.onDidChange(() => {
+      void Promise.resolve(accountSource.refresh?.("opencode-account")).catch(() => {
+        // 刷新失败由 AccountProviderService 的 last-known-good 与错误事件处理。
+      });
+    });
     this.providerSettings = createProviderSettingsService(
       settingsFacade,
       ensureReady,
       dependencies.testConnectivity,
+      opencodeAccountControl,
     );
     this.#modelSelectionRuntime = createModelSelectionService(
       createNodeModelSelectionFacade(this.registryService),
@@ -132,11 +161,208 @@ export class ProviderRuntime {
     if (this.#disposed) return;
     this.#disposed = true;
     this.#disposeBuiltinRecovery();
+    this.#disposeOpencodeAccountChange?.();
     this.#modelSelectionRuntime.dispose();
     this.registryService.dispose();
     this.#disposeAccountSource?.();
     this.#disposeModelSelectionConfiguredDefaultSource?.();
     this.#configRuntime.dispose();
+  }
+}
+
+const OPENCODE_GO_TEMPLATE_ID = "opencode-go-account";
+const OPENCODE_GO_PROVIDER_NAME = "OpenCode Go";
+
+/**
+ * 把设备码登录、workspace 模型同步和 Provider 创建收在 Host 内。
+ * Renderer 只拿到设备码/状态；token 与模型事实都不进入 UI 状态。
+ */
+function createOpencodeAccountControl(input: {
+  readonly account: OpencodeAccountService;
+  readonly facade: ProviderSettingsFacade;
+  readonly refreshAccountSource: () => Promise<unknown> | unknown;
+}): IOpencodeAccountControl {
+  const findProvider = (view: ProviderSettingsView) =>
+    view.providers.find((provider) => provider.templateId === OPENCODE_GO_TEMPLATE_ID);
+
+  const syncProvider = async (): Promise<{ providerId: ProviderId; modelCount: number }> => {
+    const models = await input.account.getWorkspaceModels();
+    if (models.length === 0) {
+      throw new OpencodeAccountError(
+        "not-entitled",
+        "This OpenCode workspace does not offer any Go models.",
+      );
+    }
+    const view = input.facade.getView();
+    let providerId = findProvider(view)?.providerId;
+    let created = false;
+    if (!providerId) {
+      const result = await input.facade.createPersonalProvider({
+        templateId: OPENCODE_GO_TEMPLATE_ID,
+        providerName: OPENCODE_GO_PROVIDER_NAME,
+        initialConfig: { access: { type: "opencode-account" } },
+      });
+      providerId = result.providerId;
+      created = true;
+    }
+    try {
+      await input.facade.syncPersonalModels(
+        providerId,
+        models.map((model) => ({
+          modelId: model.id,
+          config: toOpencodeModelConfig(model),
+        })),
+      );
+    } catch (error) {
+      // 首次创建后同步失败不留下空 Provider；已有 Provider 保留旧模型，等待重试。
+      if (created) await input.facade.deletePersonalProvider(providerId).catch(() => {});
+      throw error;
+    }
+    await input.refreshAccountSource();
+    return { providerId, modelCount: models.length };
+  };
+
+  const status = async (): Promise<OpencodeAccountStatusView> => {
+    const [accountStatus, view] = await Promise.all([
+      input.account.getStatus(),
+      Promise.resolve(input.facade.getView()),
+    ]);
+    const provider = findProvider(view);
+    return {
+      connected: accountStatus.connected,
+      availability: accountStatus.availability,
+      ...(accountStatus.unavailableReason
+        ? { unavailableReason: accountStatus.unavailableReason }
+        : {}),
+      ...(accountStatus.orgId ? { orgId: accountStatus.orgId } : {}),
+      ...(accountStatus.expiresAt ? { expiresAt: accountStatus.expiresAt } : {}),
+      ...(provider ? { providerId: provider.providerId } : {}),
+      modelCount: provider?.models.length ?? 0,
+    };
+  };
+
+  return {
+    async begin(force = false): Promise<OpencodeLoginBeginView> {
+      const result = await input.account.beginLogin({ force });
+      if (result.status === "already-connected") {
+        const existing = findProvider(input.facade.getView());
+        if (existing && existing.models.length > 0) {
+          return { status: "already-connected", providerId: existing.providerId };
+        }
+        // 用户可能登录过但删除了 Provider，或上次同步失败留下空 Provider；
+        // 凭据仍有效时直接恢复 Provider 与模型，不再要求重复走浏览器授权。
+        const synced = await syncProvider();
+        return { status: "already-connected", providerId: synced.providerId };
+      }
+      return {
+        status: "pending",
+        userCode: result.userCode,
+        verificationUri: result.verificationUri,
+        expiresAt: result.expiresAt,
+        intervalMs: result.intervalMs,
+      };
+    },
+    async poll(): Promise<OpencodeLoginPollView> {
+      const result = await input.account.pollLogin();
+      if (result.status !== "success") return result;
+      try {
+        const synced = await syncProvider();
+        return { status: "success", ...synced };
+      } catch (error) {
+        if (error instanceof OpencodeAccountError && error.reason === "not-entitled") {
+          return { status: "not-entitled", message: error.message };
+        }
+        return {
+          status: "error",
+          message: error instanceof Error ? error.message : String(error),
+        };
+      }
+    },
+    status,
+    async logout(): Promise<OpencodeAccountStatusView> {
+      await input.account.logout();
+      await input.refreshAccountSource();
+      return status();
+    },
+    async refreshModels(providerId?: ProviderId): Promise<OpencodeAccountStatusView> {
+      const models = await input.account.getWorkspaceModels();
+      const currentProviderId = providerId ?? findProvider(input.facade.getView())?.providerId;
+      if (!currentProviderId) throw new Error("OpenCode Go provider is not created");
+      await input.facade.syncPersonalModels(
+        currentProviderId,
+        models.map((model) => ({
+          modelId: model.id,
+          config: toOpencodeModelConfig(model),
+        })),
+      );
+      await input.refreshAccountSource();
+      return status();
+    },
+  };
+}
+
+function toOpencodeModelConfig(model: OpencodeWorkspaceModel): ModelConfigObject {
+  return {
+    enabled: true,
+    ...(model.name ? { displayName: model.name } : {}),
+    api: { type: model.api.type, baseUrl: model.api.baseUrl },
+    properties: {
+      requiresMfjsToolSchema: false,
+      contextWindow: model.contextWindow,
+      inputFormat: {
+        supportsText: true,
+        supportsImage: model.supportsImage,
+        supportsVideo: model.supportsVideo,
+        supportsAudio: model.supportsAudio,
+        supportsPdf: model.supportsPdf,
+      },
+      outputFormat: { supportsText: true },
+      supportsToolCall: model.supportsToolCall,
+      supportsJsonSchemaOutput: model.supportsJsonSchemaOutput,
+      supportsNativeWebSearch: false,
+      supportsMidConversationSystem: false,
+    },
+    optionSpecs: {
+      reasoningLevel:
+        model.reasoningEfforts.length > 0
+          ? {
+              values: [...model.reasoningEfforts],
+              map: opencodeReasoningMap(model.api.type),
+            }
+          : { values: ["disabled"], map: "{}" },
+      maxOutputTokens: {
+        max: model.maxOutputTokens,
+        map: opencodeMaxOutputMap(model.api.type),
+      },
+    },
+  };
+}
+
+function opencodeReasoningMap(apiType: OpencodeWorkspaceModel["api"]["type"]): string {
+  switch (apiType) {
+    case "openai-chat-completions":
+      return '{"reasoning_effort": reasoningLevel}';
+    case "openai-responses":
+      return '{"reasoning": {"effort": reasoningLevel}}';
+    case "anthropic-messages":
+      return '{"thinking": {"type": "enabled"}, "output_config": {"effort": reasoningLevel}}';
+    case "google-generative-ai":
+      return '{"generationConfig": {"thinkingConfig": {"thinkingLevel": reasoningLevel}}}';
+    case "google-interactions":
+      return '{"generation_config": {"thinking_level": reasoningLevel, "thinking_summaries": "auto"}}';
+  }
+}
+
+function opencodeMaxOutputMap(apiType: OpencodeWorkspaceModel["api"]["type"]): string {
+  switch (apiType) {
+    case "openai-responses":
+      return '{"max_output_tokens": maxOutputTokens}';
+    case "google-generative-ai":
+      return '{"generationConfig": {"maxOutputTokens": maxOutputTokens}}';
+    case "google-interactions":
+      return '{"generation_config": {"max_output_tokens": maxOutputTokens}}';
+    default:
+      return '{"max_tokens": maxOutputTokens}';
   }
 }
 
@@ -156,6 +382,7 @@ function createSettingsMutationTarget(
       configService.reorderPersonalModels(providerId, modelIds, membership),
     // 手工四参数转发曾丢掉新增的配置模式；直接绑定完整签名，避免装配层截断写入意图。
     addPersonalModel: configService.addPersonalModel.bind(configService),
+    syncPersonalModels: configService.syncPersonalModels.bind(configService),
     renamePersonalModel: (providerId, currentModelId, nextModelId, membership) =>
       configService.renamePersonalModel(providerId, currentModelId, nextModelId, membership),
     deletePersonalModel: (providerId, modelId, membership) =>

@@ -2745,3 +2745,13 @@ exceptions:
     rule: unmanaged-new-file
     paths: [packages/desktop/src/main/desktopWindowTransform.ts]
     reason: v4.2.0 已合入的 Linux 窗口缩放/拖动状态跟踪器（commit 3f367f4680），位于既有的 desktopWindowChrome.ts 同目录并仅由其调用以在非拖动期间移除外壳 clip-path；原提交漏登架构例外，不新增模块边界，接管整个 desktop 主进程目录不在本次开源同步范围内。
+  - id: opencode-go-account-service-unmanaged-new-file
+    rule: unmanaged-new-file
+    paths:
+      - packages/services/src/model-provider/opencodeAccountService.ts
+    reason: OpenCode Console 设备码登录、refresh token 单次轮换与 workspace 模型解析需要独立 Host 服务边界（docs/specs/opencode-go-oauth-provider.md）；并入 accountProviderConnectionResolver 会把 OpenCode 凭据刷新链与 Zhipu 套餐解析混在一起。该文件只复用 services 现有凭据、路径与 logger 入口，不新增依赖方向；接管整个 services 未受管模块不在本次范围内。
+  - id: opencode-go-template-access-rule-existing-edit
+    rule: unmanaged-new-file
+    paths:
+      - packages/provider/src/config/rule-data-schema.ts
+    reason: 已存在的 Built-in Template 规则 schema 增加 opencode-account access 分支，让设置页在创建前识别浏览器登录模板（docs/specs/opencode-go-oauth-provider.md）；文件在本地 v3.15.1 已存在，只是相对 upstream 基线被判定为新增。不新增 owner 或模块边界。

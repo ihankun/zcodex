@@ -1,9 +1,10 @@
 import { z } from "zod";
 import { modelConfigDataSchema } from "@zcode/shared/model-config";
-import { providerConfigDataSchema, zhipuAccountAccessDataSchema } from "./provider-data-schema.js";
+import { providerConfigDataSchema } from "./provider-data-schema.js";
 import { ModelConfig, ModelConfigRules } from "./model-config.js";
 import {
   ApiKeyAccessConfig,
+  OpencodeAccountAccessConfig,
   ProviderApiConfig,
   ProviderConfig,
   ProviderConfigMap,
@@ -26,7 +27,15 @@ import {
 const accountProviderConfigSchema = providerConfigDataSchema
   .pick({ builtinModelIds: true })
   .extend({
-    access: zhipuAccountAccessDataSchema.pick({ type: true, entitled: true }).nullable().optional(),
+    // Account 运行时快照只表达权益，不携带凭据或套餐细节。
+    access: z
+      .object({
+        type: z.enum(["zhipu-account", "opencode-account"]),
+        entitled: z.boolean().nullable().optional(),
+      })
+      .strict()
+      .nullable()
+      .optional(),
   });
 
 export function parseProviderConfigMap(input: unknown): ProviderConfigMap {
@@ -148,9 +157,11 @@ function createProviderConfig(config: z.infer<typeof providerConfigDataSchema>):
     access:
       config.access == null
         ? config.access
-        : config.access.type !== "zhipu-account"
-          ? new ApiKeyAccessConfig(config.access)
-          : new ZhipuAccountAccessConfig(config.access),
+        : config.access.type === "zhipu-account"
+          ? new ZhipuAccountAccessConfig(config.access)
+          : config.access.type === "opencode-account"
+            ? new OpencodeAccountAccessConfig(config.access)
+            : new ApiKeyAccessConfig(config.access),
     api: config.api == null ? config.api : new ProviderApiConfig(config.api),
   });
 }

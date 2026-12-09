@@ -3,6 +3,7 @@ import type { z } from "zod";
 import type { completeModelConfigDataSchema } from "@zcode/shared/model-config";
 import type {
   completeApiKeyAccessDataSchema,
+  completeOpencodeAccountAccessDataSchema,
   completeZhipuAccountAccessDataSchema,
   completeProviderConfigDataSchema,
 } from "./config/provider-data-schema.js";
@@ -11,6 +12,7 @@ import {
   type ApiKeyAccessConfig,
   ModelConfig,
   ModelConfigRules,
+  type OpencodeAccountAccessConfig,
   type ZhipuAccountAccessConfig,
   type ModelId,
   ProviderConfig,
@@ -25,9 +27,13 @@ import type { AccountProviderStates } from "./account-provider-state.js";
 export type RegistryZhipuAccountAccessConfig = ZhipuAccountAccessConfig &
   z.infer<typeof completeZhipuAccountAccessDataSchema>;
 
+export type RegistryOpencodeAccountAccessConfig = OpencodeAccountAccessConfig &
+  z.infer<typeof completeOpencodeAccountAccessDataSchema>;
+
 export type RegistryProviderAccessConfig =
   | (ApiKeyAccessConfig & z.infer<typeof completeApiKeyAccessDataSchema>)
-  | RegistryZhipuAccountAccessConfig;
+  | RegistryZhipuAccountAccessConfig
+  | RegistryOpencodeAccountAccessConfig;
 
 export type RegistryProviderConfig = ProviderConfig &
   z.infer<typeof completeProviderConfigDataSchema> & {
@@ -43,20 +49,25 @@ export function serializeRegistryProviderConfig(
     group: config.group,
     ...(config.logo === undefined ? {} : { logo: config.logo }),
     access:
-      config.access.type !== "zhipu-account"
+      config.access.type === "zhipu-account"
         ? {
-            type: config.access.type,
-            apiKey: config.access.apiKey,
-            ...(config.access.apiKeyManagementUrl === undefined
-              ? {}
-              : { apiKeyManagementUrl: config.access.apiKeyManagementUrl }),
-          }
-        : {
             type: config.access.type,
             accountType: config.access.accountType,
             mode: config.access.mode,
             entitled: config.access.entitled,
-          },
+          }
+        : config.access.type === "opencode-account"
+          ? {
+              type: config.access.type,
+              entitled: config.access.entitled,
+            }
+          : {
+              type: config.access.type,
+              apiKey: config.access.apiKey,
+              ...(config.access.apiKeyManagementUrl === undefined
+                ? {}
+                : { apiKeyManagementUrl: config.access.apiKeyManagementUrl }),
+            },
     api: {
       type: config.api.type,
       baseUrl: config.api.baseUrl,
@@ -80,6 +91,15 @@ export function serializeRegistryModelConfig(
     enabled: config.enabled,
     // 展示叶子：仅在存在时写入，避免给下游断言引入 undefined 键。
     ...(config.displayName === undefined ? {} : { displayName: config.displayName }),
+    ...(config.api == null
+      ? {}
+      : {
+          api: {
+            type: config.api.type,
+            baseUrl: config.api.baseUrl,
+            ...(config.api.headers == null ? {} : { headers: config.api.headers }),
+          },
+        }),
     properties: {
       requiresMfjsToolSchema: config.properties.requiresMfjsToolSchema,
       contextWindow: config.properties.contextWindow,
@@ -183,13 +203,15 @@ export interface ProviderConfigResolution {
 
 export class ProviderConfigResolver {
   resolve(input: ProviderConfigResolverInput): ProviderConfigResolution {
-    const accountProviders = new ProviderConfigMap(
-      input.accountProviders
-        .entries()
+    const accountProviderEntries = new Map(input.accountProviders.entries());
+    // Built-in Account Provider 继续叠加在 Built-in 层；个人模板实例的 Account Overlay
+    // 必须叠加在 Template + Personal 之后，不能把个人 Provider 误当成 Built-in。
+    const accountBuiltinProviders = new ProviderConfigMap(
+      [...accountProviderEntries]
         .filter(([providerId]) => input.zcodeBuiltinProviders.has(providerId))
         .map(([providerId, config]) => [providerId, config.withoutGroup()] as const),
     );
-    const concreteBuiltinProviders = input.zcodeBuiltinProviders.overlay(accountProviders);
+    const concreteBuiltinProviders = input.zcodeBuiltinProviders.overlay(accountBuiltinProviders);
     const providerTemplates = input.zcodeBuiltinProviderTemplates;
     const effectiveBuiltinProviders = concreteBuiltinProviders.mapConfigs((concrete, _id, rule) => {
       const template = rule.templateId
@@ -201,11 +223,18 @@ export class ProviderConfigResolver {
       effectiveBuiltinProviders.has(providerId) ? config.withoutGroup() : config,
     );
     const templatePersonalProviders = personalProviders.mapConfigs((personal, providerId, rule) => {
-      if (effectiveBuiltinProviders.has(providerId)) return personal;
-      const template = rule.templateId
-        ? providerTemplates?.get(rule.templateId)?.config
-        : undefined;
-      return template ? template.overlay(personal) : personal;
+      const base = effectiveBuiltinProviders.has(providerId)
+        ? personal
+        : (() => {
+            const template = rule.templateId
+              ? providerTemplates?.get(rule.templateId)?.config
+              : undefined;
+            return template ? template.overlay(personal) : personal;
+          })();
+      const account = effectiveBuiltinProviders.has(providerId)
+        ? undefined
+        : accountProviderEntries.get(providerId);
+      return account ? base.overlay(account.withoutGroup()) : base;
     });
     // 旧版模型配置迁移可能只保留 API 地址，缺失 templateId。只补展示素材，
     // 不补整份模板，避免更改用户的模型成员、认证或请求行为。
@@ -270,26 +299,40 @@ export class ProviderConfigResolver {
         config.modelOrder ?? [],
       );
       const accessEntitled =
-        config.access?.type !== "zhipu-account" || config.access.entitled === true;
+        (config.access?.type !== "zhipu-account" && config.access?.type !== "opencode-account") ||
+        config.access.entitled === true;
       // 账号权益与当前连接是两件事。非当前账号仍保留设置展示，不向普通 Registry 发布模型。
       // Off-Peak 不定义 current，沿用其独立调度、隐藏和鉴权规则。
       const accountCurrent = input.accountStates?.[providerId]?.current !== false;
       const providerExecutable =
         enabled && accessEntitled && accountCurrent && providerIssues.length === 0;
       const models = orderedModelIds.map((modelId): ResolvedProviderModel => {
-        const modelConfig = effectiveModelRules.resolve({
+        // 模型级 API 可能来自个人精确规则；先按 Provider API 解析出 api，再按实际协议
+        // 重新解析一次，让 model-api / provider-site 规则命中正确的协议与地址。
+        let modelConfig = effectiveModelRules.resolve({
           providerId,
           templateId,
           modelId,
           apiType: config.api?.type,
           baseUrl: config.api?.baseUrl,
         });
+        if (modelConfig.api?.type && modelConfig.api.baseUrl) {
+          modelConfig = effectiveModelRules.resolve({
+            providerId,
+            templateId,
+            modelId,
+            apiType: modelConfig.api.type,
+            baseUrl: modelConfig.api.baseUrl,
+          });
+        }
+        const effectiveApiType = modelConfig.api?.type ?? config.api?.type;
+        const effectiveBaseUrl = modelConfig.api?.baseUrl ?? config.api?.baseUrl;
         const effectiveBuiltinConfig = input.zcodeBuiltinModelRules.resolve({
           providerId,
           templateId,
           modelId,
-          apiType: config.api?.type,
-          baseUrl: config.api?.baseUrl,
+          apiType: effectiveApiType,
+          baseUrl: effectiveBaseUrl,
         });
         const registryModelResult = createRegistryModelConfig(modelConfig, [
           ...providerPath,

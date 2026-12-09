@@ -4,6 +4,7 @@ import type { z } from "zod";
 import {
   completeApiKeyAccessDataSchema,
   completeZhipuAccountAccessDataSchema,
+  completeOpencodeAccountAccessDataSchema,
   completeProviderApiDataSchema,
   completeProviderConfigDataSchema,
   type providerApiTypeDataSchema,
@@ -13,6 +14,7 @@ import {
   type providerLogoDataSchema,
   type apiKeyAccessDataSchema,
   type zhipuAccountAccessDataSchema,
+  type opencodeAccountAccessDataSchema,
   type providerAccessDataSchema,
   type providerApiDataSchema,
   type providerConfigDataSchema,
@@ -111,7 +113,48 @@ export class ZhipuAccountAccessConfig extends ConfigOverlay<ZhipuAccountAccessCo
   }
 }
 
-export type ProviderAccessConfig = ApiKeyAccessConfig | ZhipuAccountAccessConfig;
+export type OpencodeAccountAccessConfigInput = Omit<OpencodeAccountAccessConfigObject, "type">;
+
+export type OpencodeAccountAccessConfigObject = Readonly<
+  z.infer<typeof opencodeAccountAccessDataSchema>
+>;
+
+/**
+ * OpenCode Console 设备码登录。entitled 只由 Account Overlay 写入运行时快照，
+ * 不保存到用户配置；配置文件里只有 type。
+ */
+export class OpencodeAccountAccessConfig extends ConfigOverlay<OpencodeAccountAccessConfig> {
+  readonly type = "opencode-account" as const;
+  readonly entitled?: OpencodeAccountAccessConfigInput["entitled"];
+
+  constructor(input: OpencodeAccountAccessConfigInput = {}) {
+    super();
+    this.entitled = input.entitled;
+    Object.freeze(this);
+  }
+
+  overlay(next: OpencodeAccountAccessConfig): OpencodeAccountAccessConfig {
+    return new OpencodeAccountAccessConfig({
+      entitled: this.overlayValue(this.entitled, next.entitled),
+    });
+  }
+
+  validateComplete(path: readonly string[] = []): readonly ConfigValidationIssue[] {
+    return validateConfigSchema(completeOpencodeAccountAccessDataSchema, this.toJSON(), path);
+  }
+
+  toJSON(): OpencodeAccountAccessConfigObject {
+    return {
+      type: this.type,
+      ...objectWithoutUndefined({ entitled: this.entitled }),
+    };
+  }
+}
+
+export type ProviderAccessConfig =
+  | ApiKeyAccessConfig
+  | ZhipuAccountAccessConfig
+  | OpencodeAccountAccessConfig;
 
 export type ProviderAccessConfigObject = Readonly<z.infer<typeof providerAccessDataSchema>>;
 
@@ -505,6 +548,8 @@ function overlayProviderAccess(
       return current.overlay(next as ApiKeyAccessConfig);
     case "zhipu-account":
       return current.overlay(next as ZhipuAccountAccessConfig);
+    case "opencode-account":
+      return current.overlay(next as OpencodeAccountAccessConfig);
   }
 }
 

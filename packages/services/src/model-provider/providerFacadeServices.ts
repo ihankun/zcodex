@@ -27,6 +27,46 @@ export type {
   ProviderSettingsView,
 } from "@zcode/provider";
 
+export interface OpencodeLoginBeginView {
+  readonly status: "pending" | "already-connected";
+  readonly providerId?: ProviderId;
+  readonly userCode?: string;
+  readonly verificationUri?: string;
+  readonly expiresAt?: number;
+  readonly intervalMs?: number;
+}
+
+export type OpencodeLoginPollView =
+  | { readonly status: "pending"; readonly intervalMs: number }
+  | {
+      readonly status: "success";
+      readonly providerId: ProviderId;
+      readonly modelCount: number;
+    }
+  | {
+      readonly status: "access_denied" | "expired" | "error" | "not-entitled";
+      readonly message?: string;
+    };
+
+export interface OpencodeAccountStatusView {
+  readonly connected: boolean;
+  readonly availability: "available" | "unavailable" | "unknown";
+  readonly unavailableReason?: "not-authenticated" | "credential-failed" | "not-entitled";
+  readonly orgId?: string;
+  readonly expiresAt?: number;
+  readonly providerId?: ProviderId;
+  readonly modelCount: number;
+}
+
+/** Host 内部的 OpenCode 登录编排；Renderer 只能看到设备码与状态，不接触 token。 */
+export interface IOpencodeAccountControl {
+  begin(force?: boolean): Promise<OpencodeLoginBeginView>;
+  poll(): Promise<OpencodeLoginPollView>;
+  status(): Promise<OpencodeAccountStatusView>;
+  logout(): Promise<OpencodeAccountStatusView>;
+  refreshModels(providerId?: ProviderId): Promise<OpencodeAccountStatusView>;
+}
+
 export interface IProviderSettingsService {
   readonly onDidChange: Event<ProviderSettingsView>;
   getView(): Promise<ProviderSettingsView>;
@@ -68,6 +108,12 @@ export interface IProviderSettingsService {
   testModelConnectivity(
     input: ProviderSettingsConnectivityRequest,
   ): Promise<ModelConnectivityResult>;
+  /** OpenCode Go 浏览器登录；仅 Host 装配了账号能力时提供。 */
+  beginOpencodeLogin?(force?: boolean): Promise<OpencodeLoginBeginView>;
+  pollOpencodeLogin?(): Promise<OpencodeLoginPollView>;
+  getOpencodeAccountStatus?(): Promise<OpencodeAccountStatusView>;
+  logoutOpencodeAccount?(): Promise<OpencodeAccountStatusView>;
+  refreshOpencodeModels?(providerId?: ProviderId): Promise<OpencodeAccountStatusView>;
 }
 
 export const IProviderSettingsService = createServiceDescriptor<IProviderSettingsService>(
@@ -110,6 +156,7 @@ export function createProviderSettingsService(
   facade: ProviderSettingsFacade,
   ensureReady: () => Promise<void> = async () => {},
   testConnectivity?: ProviderSettingsConnectivityTester,
+  opencodeAccount?: IOpencodeAccountControl,
 ): IProviderSettingsService {
   return {
     onDidChange: toEvent((listener) => facade.onDidChange(listener)),
@@ -206,6 +253,30 @@ export function createProviderSettingsService(
         modelId: input.modelId,
       });
     },
+    ...(opencodeAccount
+      ? {
+          beginOpencodeLogin: async (force?: boolean) => {
+            await ensureReady();
+            return opencodeAccount.begin(force);
+          },
+          pollOpencodeLogin: async () => {
+            await ensureReady();
+            return opencodeAccount.poll();
+          },
+          getOpencodeAccountStatus: async () => {
+            await ensureReady();
+            return opencodeAccount.status();
+          },
+          logoutOpencodeAccount: async () => {
+            await ensureReady();
+            return opencodeAccount.logout();
+          },
+          refreshOpencodeModels: async (providerId?: ProviderId) => {
+            await ensureReady();
+            return opencodeAccount.refreshModels(providerId);
+          },
+        }
+      : {}),
   };
 }
 

@@ -287,6 +287,15 @@ export {
 } from "./model-provider/providerFacadeServices.js";
 export { createAccountRequestAuthService } from "./model-provider/accountRequestAuthService.js";
 export type { IAccountRequestAuthService } from "./model-provider/accountRequestAuthService.js";
+export { createOpencodeAccountService } from "./model-provider/opencodeAccountService.js";
+export type {
+  OpencodeAccountService,
+  OpencodeAccountStatus,
+  OpencodeLoginBegin,
+  OpencodeLoginBeginResult,
+  OpencodeLoginPollResult,
+  OpencodeWorkspaceModel,
+} from "./model-provider/opencodeAccountService.js";
 export { createAccountProviderRequestAuthService } from "./model-provider/accountProviderRequestAuthService.js";
 export {
   resolveAccountTeamPlanRuntimeApiKey,
@@ -528,6 +537,7 @@ import {
 import { bindAccountProviderInvalidation } from "./model-provider/accountProviderInvalidation.js";
 import { AccountProviderApiClient } from "./model-provider/accountProviderApiClient.js";
 import { createAccountProjectTokenClient } from "./model-provider/accountProjectTokenClient.js";
+import { createOpencodeAccountService } from "./model-provider/opencodeAccountService.js";
 import { AccountProviderApiKeyResolver } from "./model-provider/accountProviderApiKeyResolver.js";
 import { createProviderConfigRuntime } from "./model-provider/providerConfigRuntime.js";
 import { fetchZCodeBuiltinRemoteRelease } from "./model-provider/zcodeBuiltinRemoteConfig.js";
@@ -1711,6 +1721,10 @@ export function createLocalServices(options: {
     // Repository 仅在新 Personal 配置不存在时导入，并保留旧文件以便回滚。
     readLegacyProviders: () => readLegacyZCodeConfigProviders(),
   });
+  const opencodeAccountService = createOpencodeAccountService({
+    credentialService,
+    appVersion: ZCODE_VERSION,
+  });
   const accountProviderConfigSource = createAccountProviderConfigSource({
     loadSessionRevision: async () =>
       (await oauthCredentialRepo.loadSessionSnapshot())[OAUTH_SESSION_REVISION_KEY] ?? null,
@@ -1733,6 +1747,7 @@ export function createLocalServices(options: {
       loadOAuthAccountMaterial,
       loadStartPlanMaterial,
     }),
+    opencodeAccount: opencodeAccountService,
   });
   const accountProviderRuntimeLog = createServiceLogger("account-provider-runtime");
   const modelSelectionConfiguredDefaultSource = new NodeModelSelectionConfigRepository({
@@ -1780,6 +1795,7 @@ export function createLocalServices(options: {
   const providerRuntime = createProviderRuntimeFromConfigRuntime({
     configRuntime: providerConfigRuntime,
     accountSource: accountProviderConfigSource,
+    opencodeAccount: opencodeAccountService,
     modelSelectionConfiguredDefaultSource,
     disposeModelSelectionConfiguredDefaultSource: () =>
       modelSelectionConfiguredDefaultSource.dispose(),
@@ -1795,6 +1811,7 @@ export function createLocalServices(options: {
       disposeAccountProviderInvalidation();
       accountProviderRefreshErrorDispose();
       accountProviderConfigSource.dispose();
+      opencodeAccountService.dispose();
     },
   });
   handleOAuthProviderLogout = createOAuthProviderLogoutHandler({
@@ -2464,6 +2481,7 @@ export function createLocalServices(options: {
       ? { accountProviderConfigSource: agentAccountProviderConfigSource }
       : {}),
     accountRequestAuthService,
+    resolveOpencodeAccountRequestAuth: () => opencodeAccountService.resolveRequestAuth(),
     readRequestVerificationConfig: () =>
       codingPlanSubscriptionService.getRequestVerificationConfig(),
     ...(modelSelectionReadinessSource ? { modelSelectionReadinessSource } : {}),
@@ -2606,9 +2624,7 @@ export function createLocalServices(options: {
         }
       }
       // fork 硬关闭：不把 OTEL 端点/Header 传给 Agent 子进程，避免凭据跨进程传播。
-      const telemetryEnv = ZCODE_TELEMETRY_HARD_DISABLED
-        ? {}
-        : getCapturedZCodeAgentTelemetryEnv();
+      const telemetryEnv = ZCODE_TELEMETRY_HARD_DISABLED ? {} : getCapturedZCodeAgentTelemetryEnv();
       const telemetryConfigured = Boolean(
         telemetryEnv.OTEL_EXPORTER_OTLP_TRACES_ENDPOINT || telemetryEnv.OTEL_EXPORTER_OTLP_ENDPOINT,
       );

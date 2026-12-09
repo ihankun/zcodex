@@ -42,6 +42,7 @@ export function createProviderRuntimeHeadersPort(
             modelSelection: { providerId: input.providerId, modelId: input.modelId },
             providerId: input.providerId,
             ...(input.accountAccess ? { accountAccess: input.accountAccess } : {}),
+            ...(input.opencodeAccount ? { opencodeAccount: true as const } : {}),
             ...(input.expectedAccountScope
               ? { expectedAccountScope: input.expectedAccountScope }
               : {}),

@@ -1,7 +1,9 @@
 import {
+  OpencodeAccountAccessConfig,
   ProviderConfig,
   ProviderConfigMap,
   ZhipuAccountAccessConfig,
+  type ProviderAccessConfig,
   type ModelId,
   type ProviderId,
 } from "./config/index.js";
@@ -93,7 +95,9 @@ export function createAccountProviderConfigResolver(
       const state = Object.freeze({
         ...(connection.status === "unknown" && !inheritedState ? previous : {}),
         availability,
-        entitled: access?.type === "zhipu-account" && access.entitled === true,
+        entitled:
+          (access?.type === "zhipu-account" || access?.type === "opencode-account") &&
+          access.entitled === true,
         ...(unavailableReason === undefined ? {} : { unavailableReason }),
         ...(connection.current === undefined ? {} : { current: connection.current }),
         connectionKey: connection.connectionKey,
@@ -118,7 +122,7 @@ export function resolveAccountProviderConfigs(
     const existing = resolvedByProviderId.get(providerId);
     if (existing) return existing;
     const configured = input.configuredProviders.get(providerId);
-    if (!configured || configured.access?.type !== "zhipu-account") return undefined;
+    if (!configured || !isAccountAccess(configured.access)) return undefined;
     if (resolving.has(providerId)) {
       throw new Error(`Account Provider 权益继承存在循环: ${providerId}`);
     }
@@ -133,24 +137,28 @@ export function resolveAccountProviderConfigs(
       // 派生入口只继承母体本轮最终 Overlay。母体 unknown 已在上面的普通分支应用
       // last-known-good；母体身份变化时 resetPrevious 会先清掉旧权益，因此这里不会复活旧 Team。
       resolved = createEntitlementOverlay(
-        source?.access?.type === "zhipu-account" && source.access.entitled === true,
+        configured.access.type,
+        source?.access?.type === configured.access.type && source.access.entitled === true,
       );
     } else if (connection.status === "available" || connection.status === "pending") {
-      if (configured.access.mode === "start-plan") {
+      if (configured.access.type === "zhipu-account" && configured.access.mode === "start-plan") {
         resolved = new ProviderConfig({
           // 明确空模型是本轮权威结果，不能保留已经失效的旧白名单。
           access: new ZhipuAccountAccessConfig({ entitled: connection.status === "available" }),
           builtinModelIds: normalizeModelIds(connection.models),
         });
       } else {
-        resolved = createEntitlementOverlay(connection.status === "available");
+        resolved = createEntitlementOverlay(
+          configured.access.type,
+          connection.status === "available",
+        );
       }
     } else if (connection.status === "unavailable") {
-      resolved = createEntitlementOverlay(false);
+      resolved = createEntitlementOverlay(configured.access.type, false);
     } else {
       resolved =
         (connection.resetPrevious ? undefined : input.previousProviders.get(providerId)) ??
-        createEntitlementOverlay(false);
+        createEntitlementOverlay(configured.access.type, false);
     }
     resolving.delete(providerId);
     resolvedByProviderId.set(providerId, resolved);
@@ -159,15 +167,34 @@ export function resolveAccountProviderConfigs(
 
   const resolved: Array<readonly [ProviderId, ProviderConfig]> = [];
   for (const [providerId, configured] of input.configuredProviders.entries()) {
-    if (configured.access?.type !== "zhipu-account") continue;
+    if (!isAccountAccess(configured.access)) continue;
     const provider = resolveProvider(providerId);
     if (provider) resolved.push([providerId, provider]);
   }
   return new ProviderConfigMap(resolved);
 }
 
-function createEntitlementOverlay(entitled: boolean): ProviderConfig {
-  return new ProviderConfig({ access: new ZhipuAccountAccessConfig({ entitled }) });
+type AccountAccessConfig = Extract<
+  ProviderAccessConfig,
+  { readonly type: "zhipu-account" | "opencode-account" }
+>;
+
+function isAccountAccess(
+  access: ProviderAccessConfig | null | undefined,
+): access is AccountAccessConfig {
+  return access?.type === "zhipu-account" || access?.type === "opencode-account";
+}
+
+function createEntitlementOverlay(
+  accessType: AccountAccessConfig["type"],
+  entitled: boolean,
+): ProviderConfig {
+  return new ProviderConfig({
+    access:
+      accessType === "opencode-account"
+        ? new OpencodeAccountAccessConfig({ entitled })
+        : new ZhipuAccountAccessConfig({ entitled }),
+  });
 }
 
 function indexConnections(
@@ -199,7 +226,7 @@ function indexConnections(
 }
 
 function isAccountConstrainedProvider(config: ProviderConfig): boolean {
-  return config.access?.type === "zhipu-account";
+  return isAccountAccess(config.access);
 }
 
 function normalizeModelIds(values: readonly ModelId[] | null | undefined): readonly ModelId[] {

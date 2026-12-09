@@ -72,6 +72,12 @@ export interface ProviderSettingsMutationTarget {
     membership?: ProviderModelMembership,
     useRecommendedConfig?: boolean,
   ): Promise<unknown>;
+  /** 受管账号同步：一次事务替换个人模型集合，保留仍存在模型的 enabled 与顺序。 */
+  syncPersonalModels(
+    providerId: ProviderId,
+    models: readonly { readonly modelId: ModelId; readonly config: ModelConfig }[],
+    membership?: ProviderModelMembership,
+  ): Promise<unknown>;
   renamePersonalModel(
     providerId: ProviderId,
     currentModelId: ModelId,
@@ -368,6 +374,22 @@ export class ProviderSettingsFacade {
         parseModelConfig(config),
         this.#modelMembership(providerId),
         useRecommendedConfig,
+      ),
+    );
+  }
+
+  syncPersonalModels(
+    providerId: ProviderId,
+    models: readonly { readonly modelId: ModelId; readonly config: ModelConfigObject }[],
+  ): Promise<ProviderSettingsView> {
+    return this.#mutateProvider(providerId, "sync-models", (target) =>
+      target.syncPersonalModels(
+        providerId,
+        models.map(({ modelId, config }) => ({
+          modelId,
+          config: parseModelConfig(config),
+        })),
+        this.#modelMembership(providerId),
       ),
     );
   }

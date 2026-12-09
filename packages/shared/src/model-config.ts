@@ -65,6 +65,31 @@ export const modelOutputFormatDataSchema = z
   .object(sparseShape(completeModelOutputFormatDataSchema.shape))
   .strict();
 
+/**
+ * 模型级 API 路由：同一 Provider 可以按模型覆盖协议与地址。
+ * 只由受管 Provider（如 OpenCode Go 登录）写入；旧模型没有该字段时继续使用 Provider 级 API。
+ */
+export const modelApiTypeDataSchema = z.enum([
+  "anthropic-messages",
+  "openai-chat-completions",
+  "openai-responses",
+  "google-interactions",
+  "google-generative-ai",
+]);
+export const completeModelApiDataSchema = z
+  .object({
+    type: modelApiTypeDataSchema,
+    baseUrl: z.string().url(),
+    headers: z.record(z.string(), z.string()).readonly().nullable().optional(),
+  })
+  .strict();
+export const modelApiDataSchema = z
+  .object({
+    ...sparseShape(completeModelApiDataSchema.shape),
+    headers: z.record(z.string(), z.string()).readonly().nullable().optional(),
+  })
+  .strict();
+
 export const completeModelPropertiesDataSchema = z
   .object({
     requiresMfjsToolSchema: z.boolean(),
@@ -104,6 +129,8 @@ export const completeModelConfigDataSchema = z
     enabled: z.boolean(),
     /** 展示叶子：只影响界面上的模型名，不参与请求构造，因此允许缺失。 */
     displayName: z.string().min(1).optional(),
+    /** 可选的模型级 API 覆盖；缺失时由 Provider 级 API 决定协议和地址。 */
+    api: completeModelApiDataSchema.optional(),
     properties: completeModelPropertiesDataSchema,
     optionSpecs: completeModelOptionSpecsDataSchema,
   })
@@ -111,12 +138,15 @@ export const completeModelConfigDataSchema = z
 export const modelConfigDataSchema = z
   .object({
     ...sparseShape(completeModelConfigDataSchema.shape),
+    api: modelApiDataSchema.nullable().optional(),
     properties: modelPropertiesDataSchema.nullable().optional(),
     optionSpecs: modelOptionSpecsDataSchema.nullable().optional(),
   })
   .strict();
 
 // 跨层只共享数据合同；Provider 行为类与 IO 不进入公共 Schema。
+export type ModelApiTypeData = z.infer<typeof modelApiTypeDataSchema>;
+export type ModelApiData = z.infer<typeof modelApiDataSchema>;
 export type ModelInputFormatData = z.infer<typeof completeModelInputFormatDataSchema>;
 export type ModelOutputFormatData = z.infer<typeof completeModelOutputFormatDataSchema>;
 export type ModelPropertiesData = z.infer<typeof completeModelPropertiesDataSchema>;

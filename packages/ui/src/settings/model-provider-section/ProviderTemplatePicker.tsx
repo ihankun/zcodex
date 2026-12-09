@@ -32,6 +32,7 @@ export function ProviderTemplatePicker({
   onCreateFromTemplate,
   onCreateCustom,
   onSelectPreset,
+  onConnectOpencode,
   creating,
 }: {
   templates: ProviderSettingsView["providerTemplates"];
@@ -40,6 +41,8 @@ export function ProviderTemplatePicker({
   onCreateFromTemplate: ProviderTemplateCreate;
   onCreateCustom: CustomProviderCreate;
   onSelectPreset?: (presetId: BuiltinModelProviderId) => void;
+  /** OpenCode Go 浏览器登录模板：先授权，成功后再创建 Provider。 */
+  onConnectOpencode?: (templateId: string) => void;
   creating: boolean;
 }) {
   const { intl, locale } = useZCodeIntl();
@@ -141,10 +144,18 @@ export function ProviderTemplatePicker({
                   // Provider 模板名只有中英两套。
                   toZhOrEnLocale(locale),
                 );
+                const browserLogin = template.config.access?.type === "opencode-account";
                 return (
                   <ProviderTemplateCard
                     key={template.templateId}
                     label={label}
+                    description={
+                      browserLogin
+                        ? intl.formatMessage({
+                            id: "settings.modelProvider.opencodeAccount.browserLogin",
+                          })
+                        : undefined
+                    }
                     disabled={creating}
                     testId={testId(TID_MODEL_PROVIDER_TEMPLATE_ITEM, template.templateId)}
                     icon={
@@ -153,7 +164,9 @@ export function ProviderTemplatePicker({
                       </span>
                     }
                     onClick={() =>
-                      void createWithFeedback(() => onCreateFromTemplate(template.templateId))
+                      browserLogin && onConnectOpencode
+                        ? onConnectOpencode(template.templateId)
+                        : void createWithFeedback(() => onCreateFromTemplate(template.templateId))
                     }
                   />
                 );
@@ -168,12 +181,14 @@ export function ProviderTemplatePicker({
 
 function ProviderTemplateCard({
   label,
+  description,
   disabled,
   testId: cardTestId,
   icon,
   onClick,
 }: {
   label: string;
+  description?: string;
   disabled: boolean;
   testId: string;
   icon: ReactNode;
@@ -189,7 +204,14 @@ function ProviderTemplateCard({
         className="flex min-h-16 min-w-0 items-center gap-3 rounded-lg border border-border bg-surface px-4 py-3 text-left transition-colors outline-none hover:border-border-hover hover:bg-hover focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/20 disabled:opacity-60"
       >
         {icon}
-        <span className="min-w-0 flex-1 break-words text-ui-base font-medium">{label}</span>
+        <span className="min-w-0 flex-1">
+          <span className="block break-words text-ui-base font-medium">{label}</span>
+          {description ? (
+            <span className="mt-0.5 block break-words text-ui-sm text-foreground-subtle">
+              {description}
+            </span>
+          ) : null}
+        </span>
         <ChevronRightIcon className="size-4 shrink-0 text-foreground-subtlest" aria-hidden="true" />
       </button>
     </ControlHintTooltip>

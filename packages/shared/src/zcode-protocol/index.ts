@@ -2939,6 +2939,8 @@ export const zcodeProviderRuntimeHeadersRequestParamsSchema = z
     modelSelection: modelSelectionSchema,
     providerId: nonEmptyString,
     accountAccess: zcodeProviderAccountAccessSchema.optional(),
+    /** OpenCode Go 登录 Provider 的请求期 token 刷新；与账号套餐 access 互斥使用。 */
+    opencodeAccount: z.literal(true).optional(),
     expectedAccountScope: z
       .string()
       .regex(/^[a-f0-9]{64}$/)

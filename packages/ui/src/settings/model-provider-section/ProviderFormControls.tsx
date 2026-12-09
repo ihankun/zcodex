@@ -48,6 +48,8 @@ export function ModelRowInput({
 }) {
   const { intl, locale } = useZCodeIntl();
   const { showFeedback } = useProviderDetailFeedback();
+  // 登录 Provider 的模型 ID 由 workspace 同步决定，重命名会在下次同步时丢失。
+  const managedAccount = providerAccess?.type === "opencode-account";
   const [isTesting, setIsTesting] = useState(false);
   const [metadataDialogOpen, setMetadataDialogOpen] = useState(false);
   const [metadataSaving, setMetadataSaving] = useState(false);
@@ -338,7 +340,7 @@ export function ModelRowInput({
           onModelIdBlur={() => {
             void editor.flush().catch(() => undefined);
           }}
-          modelIdReadOnly={model.builtin}
+          modelIdReadOnly={model.builtin || managedAccount}
         />
         {onDelete ? (
           <Button

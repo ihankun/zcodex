@@ -882,7 +882,8 @@ const enUS: Record<string, string> = {
   "occupationOnboarding.migration": "Migrate conversations",
   "occupationOnboarding.migrationDescription": "Migrate conversation history from Claude Code",
   "occupationOnboarding.memory": "Enable Workspace Memory",
-  "occupationOnboarding.memoryDescription": "Let ZCodex remember your preferences and work context.",
+  "occupationOnboarding.memoryDescription":
+    "Let ZCodex remember your preferences and work context.",
   "occupationOnboarding.suggestions": "Enable proactive task suggestions",
   "occupationOnboarding.suggestionsDescription":
     "Show suggestions in new conversations. Click to fill the composer.",
@@ -4009,7 +4010,8 @@ const enUS: Record<string, string> = {
   "settings.themeMode.zai-dark": "Dark",
   "settings.themeMode.system": "System",
   "settings.windowEffect": "Window effect",
-  "settings.windowEffectDescription": "Adjust the translucent material behind the sidebar and window edges. The main content area stays opaque.",
+  "settings.windowEffectDescription":
+    "Adjust the translucent material behind the sidebar and window edges. The main content area stays opaque.",
   "settings.windowEffect.default": "Default",
   "settings.windowEffect.acrylic": "Acrylic",
   "settings.windowEffect.mica": "Mica",
@@ -9455,6 +9457,37 @@ const enUS: Record<string, string> = {
     "The recording reached the maximum length. The recognized text was kept.",
   "voiceInput.error.failed": "Speech recognition failed. Try again.",
   ...requestSecurityMessagesEnUS,
+  "settings.modelProvider.opencodeAccount.browserLogin": "Browser sign-in",
+  "settings.modelProvider.opencodeAccount.title": "OpenCode account",
+  "settings.modelProvider.opencodeAccount.connected": "Signed in to OpenCode{org} · {count} models",
+  "settings.modelProvider.opencodeAccount.disconnected": "Not signed in",
+  "settings.modelProvider.opencodeAccount.login": "Sign in with browser",
+  "settings.modelProvider.opencodeAccount.relogin": "Sign in again",
+  "settings.modelProvider.opencodeAccount.logout": "Sign out",
+  "settings.modelProvider.opencodeAccount.refreshModels": "Refresh models",
+  "settings.modelProvider.opencodeAccount.refreshFailed": "Failed to refresh models: {error}",
+  "settings.modelProvider.opencodeAccount.logoutFailed": "Failed to sign out: {error}",
+  "settings.modelProvider.opencodeAccount.unsupported":
+    "OpenCode sign-in is not available in this environment.",
+  "settings.modelProvider.opencodeLogin.title": "Sign in to OpenCode Go",
+  "settings.modelProvider.opencodeLogin.description":
+    "Sign in to OpenCode Console in your browser and pick a workspace with Go.",
+  "settings.modelProvider.opencodeLogin.codeLabel": "Confirm this code on the authorization page",
+  "settings.modelProvider.opencodeLogin.openBrowser": "Open authorization page",
+  "settings.modelProvider.opencodeLogin.copyLink": "Copy link",
+  "settings.modelProvider.opencodeLogin.waiting": "Waiting for browser authorization…",
+  "settings.modelProvider.opencodeLogin.starting": "Starting sign-in…",
+  "settings.modelProvider.opencodeLogin.close": "Close",
+  "settings.modelProvider.opencodeLogin.error": "OpenCode sign-in failed: {error}",
+  "settings.modelProvider.opencodeLogin.notEntitled":
+    "This OpenCode workspace does not offer OpenCode Go models.",
+  "settings.modelProvider.opencodeLogin.expired": "The sign-in code expired. Start sign-in again.",
+  "settings.modelProvider.opencodeLogin.denied": "Sign-in was denied.",
+  "settings.modelProvider.opencodeLogin.genericError": "OpenCode sign-in did not complete.",
+  "settings.modelProvider.opencodeLogin.invalidResponse":
+    "OpenCode returned an invalid authorization response.",
+  "settings.modelProvider.opencodeAccount.syncedModels":
+    "Models are synced from the OpenCode workspace",
 };
 
 export default enUS;

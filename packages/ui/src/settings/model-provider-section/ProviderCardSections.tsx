@@ -1,6 +1,7 @@
 /* eslint-disable max-lines -- 模型供应商卡片仍在迁移期集中维护多个紧耦合区块，后续拆分时再移除。 */
 import {
   useCallback,
+  useEffect,
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -21,7 +22,15 @@ import {
   TID_MODEL_PROVIDER_NAME_INPUT,
   testId,
 } from "@zcode/shared/test-ids";
-import { InfoIcon, LockKeyholeIcon, Plus, Pencil, Trash2, MoreHorizontal } from "lucide-react";
+import {
+  InfoIcon,
+  LoaderCircleIcon,
+  LockKeyholeIcon,
+  Plus,
+  Pencil,
+  Trash2,
+  MoreHorizontal,
+} from "lucide-react";
 import { Button } from "@/components/ui/button.js";
 import { Input } from "@/components/ui/input.js";
 import {
@@ -33,6 +42,8 @@ import {
 } from "@/components/ui/dropdown-menu.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { useServices } from "@/hooks/useServices.js";
+import { usePlatform } from "@/hooks/usePlatform.js";
+import { logger } from "@/logger.js";
 import { TECHNICAL_INPUT_ATTRIBUTES } from "@/lib/technicalInputAttributes.js";
 import { ApiKeyInput } from "./ApiKeyInput.js";
 import { ModelRowInput } from "./ProviderFormControls.js";
@@ -279,6 +290,266 @@ export function ProviderConnectionSection({
   );
 }
 
+/**
+ * OpenCode Go 登录 Provider 的账号区块。登录码和 token 都在 Host 侧处理，
+ * 卡片只展示状态、设备码和操作按钮。
+ */
+export function ProviderOpencodeAccountSection({ providerId }: { providerId: string }) {
+  const { intl } = useZCodeIntl();
+  const { providerSettingsService } = useServices();
+  const platform = usePlatform();
+  const [status, setStatus] = useState<{
+    connected: boolean;
+    availability: "available" | "unavailable" | "unknown";
+    unavailableReason?: string;
+    orgId?: string;
+    modelCount: number;
+  } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [login, setLogin] = useState<{
+    userCode: string;
+    verificationUri: string;
+    intervalMs: number;
+  } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const refreshStatus = useCallback(async () => {
+    const read = providerSettingsService.getOpencodeAccountStatus;
+    if (!read) return;
+    try {
+      setStatus(await read());
+    } catch (readError) {
+      logger.warn("[ProviderCardSections] 读取 OpenCode 账号状态失败", readError);
+    }
+  }, [providerSettingsService]);
+
+  useEffect(() => {
+    void refreshStatus();
+  }, [refreshStatus, providerId]);
+
+  useEffect(() => {
+    if (!login) return;
+    const pollLogin = providerSettingsService.pollOpencodeLogin;
+    if (!pollLogin) return;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const poll = async () => {
+      try {
+        const result = await pollLogin();
+        if (cancelled) return;
+        if (result.status === "pending") {
+          timer = setTimeout(poll, result.intervalMs);
+          return;
+        }
+        setLogin(null);
+        if (result.status === "success") {
+          await refreshStatus();
+          return;
+        }
+        setError(
+          result.status === "not-entitled"
+            ? intl.formatMessage({ id: "settings.modelProvider.opencodeLogin.notEntitled" })
+            : result.status === "expired"
+              ? intl.formatMessage({ id: "settings.modelProvider.opencodeLogin.expired" })
+              : result.status === "access_denied"
+                ? intl.formatMessage({ id: "settings.modelProvider.opencodeLogin.denied" })
+                : (result.message ??
+                  intl.formatMessage({ id: "settings.modelProvider.opencodeLogin.genericError" })),
+        );
+      } catch (pollError) {
+        if (cancelled) return;
+        logger.error("[ProviderCardSections] OpenCode 登录轮询失败", pollError);
+        setLogin(null);
+        setError(
+          intl.formatMessage(
+            { id: "settings.modelProvider.opencodeLogin.error" },
+            { error: pollError instanceof Error ? pollError.message : String(pollError) },
+          ),
+        );
+      }
+    };
+    timer = setTimeout(poll, login.intervalMs);
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, [login, providerSettingsService, refreshStatus, intl]);
+
+  const startLogin = async () => {
+    const beginLogin = providerSettingsService.beginOpencodeLogin;
+    if (!beginLogin) {
+      setError(intl.formatMessage({ id: "settings.modelProvider.opencodeAccount.unsupported" }));
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await beginLogin(true);
+      if (result.status === "already-connected") {
+        await refreshStatus();
+        return;
+      }
+      if (!result.userCode || !result.verificationUri || !result.intervalMs) {
+        setError(
+          intl.formatMessage({ id: "settings.modelProvider.opencodeLogin.invalidResponse" }),
+        );
+        return;
+      }
+      setLogin({
+        userCode: result.userCode,
+        verificationUri: result.verificationUri,
+        intervalMs: result.intervalMs,
+      });
+      platform.openExternal(result.verificationUri);
+    } catch (loginError) {
+      logger.error("[ProviderCardSections] 启动 OpenCode 登录失败", loginError);
+      setError(
+        intl.formatMessage(
+          { id: "settings.modelProvider.opencodeLogin.error" },
+          { error: loginError instanceof Error ? loginError.message : String(loginError) },
+        ),
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const refreshModels = async () => {
+    const refresh = providerSettingsService.refreshOpencodeModels;
+    if (!refresh) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await refresh(providerId);
+      await refreshStatus();
+    } catch (refreshError) {
+      logger.error("[ProviderCardSections] 刷新 OpenCode 模型失败", refreshError);
+      setError(
+        intl.formatMessage(
+          { id: "settings.modelProvider.opencodeAccount.refreshFailed" },
+          { error: refreshError instanceof Error ? refreshError.message : String(refreshError) },
+        ),
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const logout = async () => {
+    const signOut = providerSettingsService.logoutOpencodeAccount;
+    if (!signOut) return;
+    setBusy(true);
+    setError(null);
+    try {
+      setStatus(await signOut());
+    } catch (logoutError) {
+      logger.error("[ProviderCardSections] 退出 OpenCode 登录失败", logoutError);
+      setError(
+        intl.formatMessage(
+          { id: "settings.modelProvider.opencodeAccount.logoutFailed" },
+          { error: logoutError instanceof Error ? logoutError.message : String(logoutError) },
+        ),
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const connected = status?.connected === true;
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center justify-between gap-2">
+        <label className="block text-ui-base text-foreground-subtle">
+          {intl.formatMessage({ id: "settings.modelProvider.opencodeAccount.title" })}
+        </label>
+        <span className="flex items-center gap-1.5 text-ui-sm">
+          <span
+            className={`size-1.5 rounded-full ${connected ? "bg-success" : "bg-foreground-subtlest"}`}
+            aria-hidden="true"
+          />
+          {connected
+            ? intl.formatMessage(
+                { id: "settings.modelProvider.opencodeAccount.connected" },
+                {
+                  org: status?.orgId ? ` · ${status.orgId}` : "",
+                  count: String(status?.modelCount ?? 0),
+                },
+              )
+            : intl.formatMessage({ id: "settings.modelProvider.opencodeAccount.disconnected" })}
+        </span>
+      </div>
+      {login ? (
+        <div className="space-y-2 rounded-lg border border-border bg-surface-muted px-3 py-2">
+          <p className="text-ui-sm text-foreground-subtle">
+            {intl.formatMessage({ id: "settings.modelProvider.opencodeLogin.codeLabel" })}
+          </p>
+          <p className="text-center font-mono text-xl tracking-widest">{login.userCode}</p>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => platform.openExternal(login.verificationUri)}
+            >
+              {intl.formatMessage({ id: "settings.modelProvider.opencodeLogin.openBrowser" })}
+            </Button>
+            <Button type="button" size="sm" variant="outline" onClick={() => setLogin(null)}>
+              {intl.formatMessage({ id: "settings.modelProvider.opencodeLogin.close" })}
+            </Button>
+          </div>
+          <p className="text-ui-sm text-foreground-subtle">
+            {intl.formatMessage({ id: "settings.modelProvider.opencodeLogin.waiting" })}
+          </p>
+        </div>
+      ) : null}
+      {error ? (
+        <p role="alert" className="text-ui-sm text-destructive">
+          {error}
+        </p>
+      ) : null}
+      <div className="flex flex-wrap gap-2">
+        <Button
+          type="button"
+          size="sm"
+          variant={connected ? "outline" : "default"}
+          disabled={busy || login !== null}
+          onClick={() => void startLogin()}
+        >
+          {busy && !connected ? (
+            <LoaderCircleIcon className="size-3.5 animate-spin" aria-hidden="true" />
+          ) : null}
+          {intl.formatMessage({
+            id: connected
+              ? "settings.modelProvider.opencodeAccount.relogin"
+              : "settings.modelProvider.opencodeAccount.login",
+          })}
+        </Button>
+        {connected ? (
+          <>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={busy}
+              onClick={() => void refreshModels()}
+            >
+              {intl.formatMessage({ id: "settings.modelProvider.opencodeAccount.refreshModels" })}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              disabled={busy}
+              onClick={() => void logout()}
+            >
+              {intl.formatMessage({ id: "settings.modelProvider.opencodeAccount.logout" })}
+            </Button>
+          </>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
 export function ProviderApiKeySection({
   apiKeyValue,
   apiKeyVisible,
@@ -380,6 +651,8 @@ export function ProviderModelsSection({
 }) {
   const { intl } = useZCodeIntl();
   const { providerSettingsService } = useServices();
+  // 登录 Provider 的成员由 workspace 同步维护；手工增删会在下次刷新时被覆盖。
+  const managedAccount = providerAccess?.type === "opencode-account";
   const [addDialogOpen, setAddDialogOpen] = useState(false);
   const [addSaving, setAddSaving] = useState(false);
   const addSavingRef = useRef(false);
@@ -481,6 +754,12 @@ export function ProviderModelsSection({
           className="rounded-lg"
           data-testid={TID_MODEL_PROVIDER_ADD_MODEL_BUTTON}
           onClick={openAddDialog}
+          disabled={managedAccount}
+          title={
+            managedAccount
+              ? intl.formatMessage({ id: "settings.modelProvider.opencodeAccount.syncedModels" })
+              : undefined
+          }
         >
           <Plus data-icon="inline-start" aria-hidden="true" />
           {intl.formatMessage({ id: "settings.modelProvider.addModel" })}
@@ -527,7 +806,11 @@ export function ProviderModelsSection({
                       })
                     }
                     settingsRevision={settingsRevision}
-                    onDelete={!model.builtin ? () => onDeleteModel(model.modelId) : undefined}
+                    onDelete={
+                      !managedAccount && !model.builtin
+                        ? () => onDeleteModel(model.modelId)
+                        : undefined
+                    }
                     onEnabledChange={(enabled) => {
                       void Promise.resolve(onModelEnabledChange?.(model.modelId, enabled)).catch(
                         () => undefined,

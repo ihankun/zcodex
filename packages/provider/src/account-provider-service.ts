@@ -155,7 +155,9 @@ export class AccountProviderService implements ProviderSource<AccountProviderCon
       let config: ProviderConfigSnapshot | undefined;
       try {
         config = await this.#configSource.read();
-        const configuredProviders = config.zcodeBuiltinProviders;
+        // Account Overlay 必须覆盖个人模板实例（例如 OpenCode Go 登录 Provider），
+        // 不能只看 Built-in 固定 Provider。非 Account 类型的个人 Provider 由 Resolver 忽略。
+        const configuredProviders = config.zcodeBuiltinProviders.overlay(config.personalProviders);
         const { providers, states } = await this.#resolve({
           configRevision: config.zcodeBuiltinRevision,
           configuredProviders,

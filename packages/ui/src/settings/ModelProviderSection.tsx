@@ -27,6 +27,8 @@ import {
 } from "@zcode/shared";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { Button } from "@/components/ui/button.js";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog.js";
+import { CopyIcon, ExternalLinkIcon, LoaderCircleIcon } from "lucide-react";
 import { useConfirmDialog } from "@/hooks/useConfirmDialog.js";
 import { useModelProviders } from "@/hooks/useModelProviders.js";
 import { resolveEntitledAccountProviderAccess } from "@/lib/accountProviderAccess.js";
@@ -320,6 +322,7 @@ export function ModelProviderSection({
   const [pendingCreatedProviderId, setPendingCreatedProviderId] = useState<string | null>(null);
   const [templatePickerOpen, setTemplatePickerOpen] = useState(false);
   const [creatingProvider, setCreatingProvider] = useState(false);
+  const [opencodeLoginOpen, setOpencodeLoginOpen] = useState(false);
   // 用户在“添加供应商”里主动展开的智谱品牌入口；登录对应族后由 family domain 接管常驻。
   const [revealedPresetIds, setRevealedPresetIds] = useState<ReadonlySet<BuiltinModelProviderId>>(
     () => new Set(),
@@ -1210,6 +1213,7 @@ export function ModelProviderSection({
           creating={creatingProvider}
           onSelectPreset={handleSelectPresetFromPicker}
           onBack={() => setTemplatePickerOpen(false)}
+          onConnectOpencode={() => setOpencodeLoginOpen(true)}
           onCreateFromTemplate={(templateId) => {
             return handleCreateProvider({ templateId });
           }}
@@ -1279,6 +1283,230 @@ export function ModelProviderSection({
           }}
         />
       )}
+      <OpencodeLoginDialog
+        open={opencodeLoginOpen}
+        onOpenChange={setOpencodeLoginOpen}
+        onConnected={(providerId) => {
+          setTemplatePickerOpen(false);
+          void refreshProviderPanelAfterAuthChange({ refreshReason: "auth" }).finally(() => {
+            setSelectedNodeKey(createCustomProviderNodeKey(providerId));
+          });
+        }}
+      />
     </ModelProviderSectionLayout>
+  );
+}
+
+type OpencodeLoginPhase = "idle" | "starting" | "pending" | "error";
+
+function OpencodeLoginDialog({
+  open,
+  onOpenChange,
+  onConnected,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onConnected: (providerId: string) => void;
+}) {
+  const { intl } = useZCodeIntl();
+  const { providerSettingsService } = useServices();
+  const platform = usePlatform();
+  const [phase, setPhase] = useState<OpencodeLoginPhase>("idle");
+  const [login, setLogin] = useState<{
+    userCode: string;
+    verificationUri: string;
+    intervalMs: number;
+  } | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const onConnectedRef = useRef(onConnected);
+  const onOpenChangeRef = useRef(onOpenChange);
+  onConnectedRef.current = onConnected;
+  onOpenChangeRef.current = onOpenChange;
+
+  useEffect(() => {
+    if (!open) {
+      setPhase("idle");
+      setLogin(null);
+      setMessage(null);
+      return;
+    }
+    const beginLogin = providerSettingsService.beginOpencodeLogin;
+    if (!beginLogin) {
+      setPhase("error");
+      setMessage(intl.formatMessage({ id: "settings.modelProvider.opencodeAccount.unsupported" }));
+      return;
+    }
+    let cancelled = false;
+    setPhase("starting");
+    setMessage(null);
+    void (async () => {
+      try {
+        const result = await beginLogin(false);
+        if (cancelled) return;
+        if (result.status === "already-connected") {
+          const status = await providerSettingsService.getOpencodeAccountStatus?.();
+          const providerId = result.providerId ?? status?.providerId;
+          if (providerId) {
+            onConnectedRef.current(providerId);
+            onOpenChangeRef.current(false);
+          } else {
+            setPhase("error");
+            setMessage(
+              intl.formatMessage({ id: "settings.modelProvider.opencodeAccount.unsupported" }),
+            );
+          }
+          return;
+        }
+        if (!result.userCode || !result.verificationUri || !result.intervalMs) {
+          setPhase("error");
+          setMessage(
+            intl.formatMessage({ id: "settings.modelProvider.opencodeLogin.invalidResponse" }),
+          );
+          return;
+        }
+        setLogin({
+          userCode: result.userCode,
+          verificationUri: result.verificationUri,
+          intervalMs: result.intervalMs,
+        });
+        setPhase("pending");
+        platform.openExternal(result.verificationUri);
+      } catch (error) {
+        if (cancelled) return;
+        logger.error("[ModelProviderSection] 启动 OpenCode 登录失败", error);
+        setPhase("error");
+        setMessage(
+          intl.formatMessage(
+            { id: "settings.modelProvider.opencodeLogin.error" },
+            { error: error instanceof Error ? error.message : String(error) },
+          ),
+        );
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [open, providerSettingsService, platform, intl]);
+
+  useEffect(() => {
+    if (!open || phase !== "pending" || !login) return;
+    const pollLogin = providerSettingsService.pollOpencodeLogin;
+    if (!pollLogin) return;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const poll = async () => {
+      try {
+        const result = await pollLogin();
+        if (cancelled) return;
+        if (result.status === "success") {
+          onConnectedRef.current(result.providerId);
+          onOpenChangeRef.current(false);
+          return;
+        }
+        if (result.status === "pending") {
+          timer = setTimeout(poll, result.intervalMs);
+          return;
+        }
+        setPhase("error");
+        if (result.status === "not-entitled") {
+          setMessage(
+            intl.formatMessage({ id: "settings.modelProvider.opencodeLogin.notEntitled" }),
+          );
+          return;
+        }
+        setMessage(
+          result.status === "expired"
+            ? intl.formatMessage({ id: "settings.modelProvider.opencodeLogin.expired" })
+            : result.status === "access_denied"
+              ? intl.formatMessage({ id: "settings.modelProvider.opencodeLogin.denied" })
+              : (result.message ??
+                intl.formatMessage({ id: "settings.modelProvider.opencodeLogin.genericError" })),
+        );
+      } catch (error) {
+        if (cancelled) return;
+        logger.error("[ModelProviderSection] OpenCode 登录轮询失败", error);
+        setPhase("error");
+        setMessage(
+          intl.formatMessage(
+            { id: "settings.modelProvider.opencodeLogin.error" },
+            { error: error instanceof Error ? error.message : String(error) },
+          ),
+        );
+      }
+    };
+    timer = setTimeout(poll, login.intervalMs);
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, [open, phase, login, providerSettingsService, intl]);
+
+  const copyLink = async () => {
+    if (!login) return;
+    try {
+      await navigator.clipboard.writeText(login.verificationUri);
+    } catch (error) {
+      logger.warn("[ModelProviderSection] 复制 OpenCode 授权链接失败", error);
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-md">
+        <DialogTitle>
+          {intl.formatMessage({ id: "settings.modelProvider.opencodeLogin.title" })}
+        </DialogTitle>
+        <DialogDescription>
+          {intl.formatMessage({ id: "settings.modelProvider.opencodeLogin.description" })}
+        </DialogDescription>
+        {phase === "starting" ? (
+          <div className="flex items-center gap-2 text-ui-base text-foreground-subtle">
+            <LoaderCircleIcon className="size-4 animate-spin" aria-hidden="true" />
+            {intl.formatMessage({ id: "settings.modelProvider.opencodeLogin.starting" })}
+          </div>
+        ) : null}
+        {phase === "pending" && login ? (
+          <div className="space-y-4">
+            <div>
+              <p className="mb-1 text-ui-base text-foreground-subtle">
+                {intl.formatMessage({ id: "settings.modelProvider.opencodeLogin.codeLabel" })}
+              </p>
+              <p className="rounded-lg border border-border bg-surface-muted px-3 py-2 text-center font-mono text-2xl tracking-widest">
+                {login.userCode}
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => platform.openExternal(login.verificationUri)}
+              >
+                <ExternalLinkIcon className="size-3.5" aria-hidden="true" />
+                {intl.formatMessage({
+                  id: "settings.modelProvider.opencodeLogin.openBrowser",
+                })}
+              </Button>
+              <Button type="button" size="sm" variant="outline" onClick={() => void copyLink()}>
+                <CopyIcon className="size-3.5" aria-hidden="true" />
+                {intl.formatMessage({ id: "settings.modelProvider.opencodeLogin.copyLink" })}
+              </Button>
+            </div>
+            <p className="text-ui-sm text-foreground-subtle">
+              {intl.formatMessage({ id: "settings.modelProvider.opencodeLogin.waiting" })}
+            </p>
+          </div>
+        ) : null}
+        {phase === "error" && message ? (
+          <p role="alert" className="text-ui-base text-destructive">
+            {message}
+          </p>
+        ) : null}
+        <div className="flex justify-end">
+          <Button type="button" variant="outline" size="sm" onClick={() => onOpenChange(false)}>
+            {intl.formatMessage({ id: "settings.modelProvider.opencodeLogin.close" })}
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }

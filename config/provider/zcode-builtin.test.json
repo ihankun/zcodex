@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "revision": 53,
+  "revision": 54,
   "config": {
     "providerConfigRules": {
       "templateRules": [
@@ -896,6 +896,27 @@
             "logo": {
               "type": "builtin",
               "key": "openrouter"
+            }
+          }
+        },
+        {
+          "templateId": "opencode-go-account",
+          "templateNameMap": {
+            "zh-CN": "OpenCode Go",
+            "en-US": "OpenCode Go"
+          },
+          "config": {
+            "access": {
+              "type": "opencode-account"
+            },
+            "api": {
+              "type": "openai-chat-completions",
+              "baseUrl": "https://opencode.ai/inference/go/openai/v1"
+            },
+            "builtinModelIds": [],
+            "logo": {
+              "type": "builtin",
+              "key": "opencode"
             }
           }
         },

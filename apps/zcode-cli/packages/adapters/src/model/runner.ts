@@ -21,6 +21,7 @@ import type {
   ModelToolContract,
 } from "@zcode/contracts";
 import type { RegistryModelConfig, RegistryProviderConfig } from "@zcode/provider";
+import { ProviderApiConfig, ProviderConfig } from "@zcode/provider";
 import {
   AiSdkModelExecution,
   type AiSdkResolvedModel,
@@ -158,10 +159,12 @@ export class AiSdkModelAdapter {
   }
 
   createModel(options: CreateAiSdkModelOptions): Model {
+    // 模型级 api 覆盖 Provider 级 api；同一 Provider 可以按模型走不同协议与网关。
+    const providerConfig = applyModelApi(options.providerConfig, options.modelConfig);
     const boundResolution = this.execution.bindModel({
       providerId: options.providerId,
       modelId: options.modelId,
-      providerConfig: options.providerConfig,
+      providerConfig,
       supportsJsonSchemaOutput: options.modelConfig.properties.supportsJsonSchemaOutput,
       optionSpecs: options.modelConfig.optionSpecs,
     });
@@ -169,8 +172,8 @@ export class AiSdkModelAdapter {
     const resolved = {
       ...boundResolution.resolved,
       properties,
-      ...(options.providerConfig.access.type === "zhipu-account"
-        ? { accountAccess: options.providerConfig.access }
+      ...(providerConfig.access.type === "zhipu-account"
+        ? { accountAccess: providerConfig.access }
         : {}),
     };
     const optionSpecs = options.modelConfig.optionSpecs;
@@ -189,9 +192,10 @@ export class AiSdkModelAdapter {
       // 会落到下面的账号 runtime-header 刷新分支，把整包 requestAuth（含卡 ID）丢弃，加速请求因缺卡 ID/
       // 错误鉴权被 /api/v1/highspeed 网关判 401。两种派生免签模式必须同样消费执行作用域 Source。
       const requestAuthRequired =
-        options.providerConfig.access.type === "zhipu-account" &&
-        (options.providerConfig.access.mode === "off-peak" ||
-          options.providerConfig.access.mode === "highspeed");
+        (providerConfig.access.type === "zhipu-account" &&
+          (providerConfig.access.mode === "off-peak" ||
+            providerConfig.access.mode === "highspeed")) ||
+        providerConfig.access.type === "opencode-account";
       // 调用级 runtime header Port 只服务绑定完整 Account Access 的账号型 Model；
       // 普通 API-key Model 若也消费该 Port，会把静态鉴权误送到 Host 刷新并在请求前失败。
       // 派生模式保留执行作用域票据/卡身份；Off-Peak 的 PAT 仍逐请求向原账号 owner 刷新。
@@ -205,18 +209,18 @@ export class AiSdkModelAdapter {
               );
             }
             const refreshedAuth =
-              options.providerConfig.access.type === "zhipu-account" &&
-              options.providerConfig.access.mode === "off-peak"
+              providerConfig.access.type === "zhipu-account" &&
+              providerConfig.access.mode === "off-peak"
                 ? await refreshOffPeakRequestAuth({
                     auth: requestAuth,
                     input,
-                    accountAccess: options.providerConfig.access,
+                    accountAccess: providerConfig.access,
                     refresh: contextRefreshRuntimeHeadersBeforeAttempt,
                   })
                 : requestAuth;
             return { headersApplied: true, requestAuth: refreshedAuth };
           }
-        : options.providerConfig.access.type === "zhipu-account"
+        : providerConfig.access.type === "zhipu-account"
           ? (contextRefreshRuntimeHeadersBeforeAttempt ??
             (async () => {
               throw new ModelProtocolError(
@@ -251,8 +255,11 @@ export class AiSdkModelAdapter {
               refreshRuntimeHeadersBeforeAttempt: (input) =>
                 refreshRuntimeHeadersBeforeAttempt({
                   ...input,
-                  ...(options.providerConfig.access.type === "zhipu-account"
-                    ? { accountAccess: options.providerConfig.access }
+                  ...(providerConfig.access.type === "zhipu-account"
+                    ? { accountAccess: providerConfig.access }
+                    : {}),
+                  ...(providerConfig.access.type === "opencode-account"
+                    ? { opencodeAccount: true as const }
                     : {}),
                 }),
             }
@@ -277,8 +284,8 @@ export class AiSdkModelAdapter {
               }),
             ),
             properties,
-            ...(options.providerConfig.access.type === "zhipu-account"
-              ? { accountAccess: options.providerConfig.access }
+            ...(providerConfig.access.type === "zhipu-account"
+              ? { accountAccess: providerConfig.access }
               : {}),
           })
         : () => ({
@@ -289,15 +296,15 @@ export class AiSdkModelAdapter {
               },
             }),
             properties,
-            ...(options.providerConfig.access.type === "zhipu-account"
-              ? { accountAccess: options.providerConfig.access }
+            ...(providerConfig.access.type === "zhipu-account"
+              ? { accountAccess: providerConfig.access }
               : {}),
           });
     };
     return createModel({
       requestCapabilities: resolveModelRequestCapabilities(
-        options.providerConfig.api.type,
-        options.providerConfig.access,
+        providerConfig.api.type,
+        providerConfig.access,
       ),
       providerId: resolved.providerId,
       modelId: resolved.modelId,
@@ -545,6 +552,29 @@ function toWellFormedValue<T>(root: T, counter: WellFormedCounter): T {
     else result = frame.copy;
   }
   return result as T;
+}
+
+/**
+ * 把模型级 api 覆盖投影到 Provider 配置。Registry 的完整类型证明仍由 Provider 层持有；
+ * 这里只改变本次绑定使用的协议和地址，不回写 Registry。
+ */
+function applyModelApi(
+  providerConfig: RegistryProviderConfig,
+  modelConfig: RegistryModelConfig,
+): RegistryProviderConfig {
+  const api = modelConfig.api;
+  if (!api?.type || !api.baseUrl) return providerConfig;
+  return providerConfig.overlay(
+    new ProviderConfig({
+      api: new ProviderApiConfig({
+        type: api.type,
+        baseUrl: api.baseUrl,
+        ...(api.headers === undefined || api.headers === null
+          ? {}
+          : { headers: { ...api.headers } }),
+      }),
+    }),
+  ) as RegistryProviderConfig;
 }
 
 function toWellFormedString(value: string, counter: WellFormedCounter): string {
