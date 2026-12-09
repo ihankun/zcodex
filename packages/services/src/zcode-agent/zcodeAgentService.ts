@@ -1916,9 +1916,10 @@ export function createZCodeAgentService(
         pending.request = { ...pending.request, requestVerificationConfig: config };
       }
       if (
-        accountRequestAuthService &&
-        access &&
-        !requiresRequestVerification(access, pending.request.requestVerificationConfig)
+        pending.request.opencodeAccount ||
+        (accountRequestAuthService &&
+          access &&
+          !requiresRequestVerification(access, pending.request.requestVerificationConfig))
       ) {
         await respondAccountRequestAuthWithoutInteraction({ key, pending });
         return;
