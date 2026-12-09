@@ -2755,3 +2755,8 @@ exceptions:
     paths:
       - packages/provider/src/config/rule-data-schema.ts
     reason: 已存在的 Built-in Template 规则 schema 增加 opencode-account access 分支，让设置页在创建前识别浏览器登录模板（docs/specs/opencode-go-oauth-provider.md）；文件在本地 v3.15.1 已存在，只是相对 upstream 基线被判定为新增。不新增 owner 或模块边界。
+  - id: deepseek-account-service-unmanaged-new-file
+    rule: unmanaged-new-file
+    paths:
+      - packages/services/src/model-provider/deepseekAccountService.ts
+    reason: DeepSeek 账户桌面浏览器登录需要独立的 loopback 回调与 pending 状态（docs/specs/deepseek-account-oauth-provider.md）；并入 accountProviderConnectionResolver 会把 PKCE/HTTP 回调与 Zhipu 套餐解析混在一起。该文件只复用 services 现有凭据与 logger 入口，不新增依赖方向；接管整个 services 未受管模块不在本次范围内。

@@ -197,7 +197,7 @@ export class AiSdkModelAdapter {
           providerConfig.access.mode === "highspeed");
       // 调用级 runtime header Port 只服务绑定完整 Account Access 的账号型 Model；
       // 普通 API-key Model 若也消费该 Port，会把静态鉴权误送到 Host 刷新并在请求前失败。
-      // 派生模式保留执行作用域票据/卡身份；OpenCode 登录与 Zhipu 普通账号一样，
+      // 派生模式保留执行作用域票据/卡身份；OpenCode/DeepSeek 登录与 Zhipu 普通账号一样，
       // 通过调用上下文里的 runtime header Port 逐 attempt 取 token，不使用初始 requestAuth。
       const refreshRuntimeHeadersBeforeAttempt = requestAuthRequired
         ? async (input: ModelRequestAuthSourceInput) => {
@@ -221,7 +221,8 @@ export class AiSdkModelAdapter {
             return { headersApplied: true, requestAuth: refreshedAuth };
           }
         : providerConfig.access.type === "zhipu-account" ||
-            providerConfig.access.type === "opencode-account"
+            providerConfig.access.type === "opencode-account" ||
+            providerConfig.access.type === "deepseek-account"
           ? (contextRefreshRuntimeHeadersBeforeAttempt ??
             (async () => {
               throw new ModelProtocolError(
@@ -261,6 +262,9 @@ export class AiSdkModelAdapter {
                     : {}),
                   ...(providerConfig.access.type === "opencode-account"
                     ? { opencodeAccount: true as const }
+                    : {}),
+                  ...(providerConfig.access.type === "deepseek-account"
+                    ? { deepseekAccount: true as const }
                     : {}),
                 }),
             }

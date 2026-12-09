@@ -16,6 +16,7 @@ export function createRefreshRuntimeHeadersBeforeModelAttempt(
   | ((attemptInput: {
       accountAccess?: ZCodeProviderAccountAccess;
       opencodeAccount?: true;
+      deepseekAccount?: true;
       expectedAccountScope?: string;
       rejectedProjectTokenFingerprint?: string;
       attempt: number;
@@ -48,6 +49,7 @@ export function createRefreshRuntimeHeadersBeforeModelAttempt(
     const refreshResult = await runtimeHeadersPort.refreshBeforeModelRequest({
       accountAccess: attemptInput.accountAccess,
       opencodeAccount: attemptInput.opencodeAccount,
+      deepseekAccount: attemptInput.deepseekAccount,
       expectedAccountScope: attemptInput.expectedAccountScope,
       rejectedProjectTokenFingerprint: attemptInput.rejectedProjectTokenFingerprint,
       abortSignal: attemptInput.abortSignal ?? input.abortSignal,

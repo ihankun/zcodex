@@ -33,6 +33,7 @@ export function ProviderTemplatePicker({
   onCreateCustom,
   onSelectPreset,
   onConnectOpencode,
+  onConnectDeepseek,
   creating,
 }: {
   templates: ProviderSettingsView["providerTemplates"];
@@ -43,6 +44,8 @@ export function ProviderTemplatePicker({
   onSelectPreset?: (presetId: BuiltinModelProviderId) => void;
   /** OpenCode Go 浏览器登录模板：先授权，成功后再创建 Provider。 */
   onConnectOpencode?: (templateId: string) => void;
+  /** DeepSeek 账户浏览器登录模板：先授权，成功后再创建 Provider。 */
+  onConnectDeepseek?: (templateId: string) => void;
   creating: boolean;
 }) {
   const { intl, locale } = useZCodeIntl();
@@ -144,17 +147,27 @@ export function ProviderTemplatePicker({
                   // Provider 模板名只有中英两套。
                   toZhOrEnLocale(locale),
                 );
-                const browserLogin = template.config.access?.type === "opencode-account";
+                const accessType = template.config.access?.type;
+                const accountKind =
+                  accessType === "opencode-account"
+                    ? "opencode"
+                    : accessType === "deepseek-account"
+                      ? "deepseek"
+                      : null;
                 return (
                   <ProviderTemplateCard
                     key={template.templateId}
                     label={label}
                     description={
-                      browserLogin
+                      accountKind === "opencode"
                         ? intl.formatMessage({
                             id: "settings.modelProvider.opencodeAccount.browserLogin",
                           })
-                        : undefined
+                        : accountKind === "deepseek"
+                          ? intl.formatMessage({
+                              id: "settings.modelProvider.deepseekAccount.browserLogin",
+                            })
+                          : undefined
                     }
                     disabled={creating}
                     testId={testId(TID_MODEL_PROVIDER_TEMPLATE_ITEM, template.templateId)}
@@ -163,11 +176,17 @@ export function ProviderTemplatePicker({
                         <ProviderLogo logo={template.config.logo} className="size-8" />
                       </span>
                     }
-                    onClick={() =>
-                      browserLogin && onConnectOpencode
-                        ? onConnectOpencode(template.templateId)
-                        : void createWithFeedback(() => onCreateFromTemplate(template.templateId))
-                    }
+                    onClick={() => {
+                      if (accountKind === "opencode" && onConnectOpencode) {
+                        onConnectOpencode(template.templateId);
+                        return;
+                      }
+                      if (accountKind === "deepseek" && onConnectDeepseek) {
+                        onConnectDeepseek(template.templateId);
+                        return;
+                      }
+                      void createWithFeedback(() => onCreateFromTemplate(template.templateId));
+                    }}
                   />
                 );
               })}

@@ -67,6 +67,47 @@ export interface IOpencodeAccountControl {
   refreshModels(providerId?: ProviderId): Promise<OpencodeAccountStatusView>;
 }
 
+export interface DeepseekLoginBeginView {
+  readonly status: "pending" | "already-connected";
+  readonly providerId?: ProviderId;
+  readonly authorizeUrl?: string;
+  readonly expiresAt?: number;
+}
+
+export type DeepseekLoginPollView =
+  | { readonly status: "pending" }
+  | {
+      readonly status: "success";
+      readonly providerId: ProviderId;
+      readonly modelCount: number;
+    }
+  | {
+      readonly status: "expired" | "denied" | "cancelled" | "error";
+      readonly message?: string;
+    };
+
+export interface DeepseekAccountStatusView {
+  readonly connected: boolean;
+  readonly availability: "available" | "unavailable";
+  readonly unavailableReason?: "not-authenticated" | "credential-failed";
+  readonly userId?: string;
+  readonly accountName?: string;
+  readonly providerId?: ProviderId;
+  readonly modelCount: number;
+}
+
+/** Host 内部的 DeepSeek 浏览器登录编排；Renderer 不接触 token。 */
+export interface IDeepseekAccountControl {
+  begin(options?: {
+    readonly force?: boolean;
+    readonly locale?: "zh_CN" | "en_US";
+  }): Promise<DeepseekLoginBeginView>;
+  poll(): Promise<DeepseekLoginPollView>;
+  status(): Promise<DeepseekAccountStatusView>;
+  logout(): Promise<DeepseekAccountStatusView>;
+  cancel(): Promise<void>;
+}
+
 export interface IProviderSettingsService {
   readonly onDidChange: Event<ProviderSettingsView>;
   getView(): Promise<ProviderSettingsView>;
@@ -114,6 +155,15 @@ export interface IProviderSettingsService {
   getOpencodeAccountStatus?(): Promise<OpencodeAccountStatusView>;
   logoutOpencodeAccount?(): Promise<OpencodeAccountStatusView>;
   refreshOpencodeModels?(providerId?: ProviderId): Promise<OpencodeAccountStatusView>;
+  /** DeepSeek 账户浏览器登录；仅桌面 Host 装配。 */
+  beginDeepseekLogin?(options?: {
+    readonly force?: boolean;
+    readonly locale?: "zh_CN" | "en_US";
+  }): Promise<DeepseekLoginBeginView>;
+  pollDeepseekLogin?(): Promise<DeepseekLoginPollView>;
+  getDeepseekAccountStatus?(): Promise<DeepseekAccountStatusView>;
+  logoutDeepseekAccount?(): Promise<DeepseekAccountStatusView>;
+  cancelDeepseekLogin?(): Promise<void>;
 }
 
 export const IProviderSettingsService = createServiceDescriptor<IProviderSettingsService>(
@@ -157,6 +207,7 @@ export function createProviderSettingsService(
   ensureReady: () => Promise<void> = async () => {},
   testConnectivity?: ProviderSettingsConnectivityTester,
   opencodeAccount?: IOpencodeAccountControl,
+  deepseekAccount?: IDeepseekAccountControl,
 ): IProviderSettingsService {
   return {
     onDidChange: toEvent((listener) => facade.onDidChange(listener)),
@@ -274,6 +325,33 @@ export function createProviderSettingsService(
           refreshOpencodeModels: async (providerId?: ProviderId) => {
             await ensureReady();
             return opencodeAccount.refreshModels(providerId);
+          },
+        }
+      : {}),
+    ...(deepseekAccount
+      ? {
+          beginDeepseekLogin: async (options?: {
+            readonly force?: boolean;
+            readonly locale?: "zh_CN" | "en_US";
+          }) => {
+            await ensureReady();
+            return deepseekAccount.begin(options);
+          },
+          pollDeepseekLogin: async () => {
+            await ensureReady();
+            return deepseekAccount.poll();
+          },
+          getDeepseekAccountStatus: async () => {
+            await ensureReady();
+            return deepseekAccount.status();
+          },
+          logoutDeepseekAccount: async () => {
+            await ensureReady();
+            return deepseekAccount.logout();
+          },
+          cancelDeepseekLogin: async () => {
+            await ensureReady();
+            return deepseekAccount.cancel();
           },
         }
       : {}),

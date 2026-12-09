@@ -323,6 +323,7 @@ export function ModelProviderSection({
   const [templatePickerOpen, setTemplatePickerOpen] = useState(false);
   const [creatingProvider, setCreatingProvider] = useState(false);
   const [opencodeLoginOpen, setOpencodeLoginOpen] = useState(false);
+  const [deepseekLoginOpen, setDeepseekLoginOpen] = useState(false);
   // 用户在“添加供应商”里主动展开的智谱品牌入口；登录对应族后由 family domain 接管常驻。
   const [revealedPresetIds, setRevealedPresetIds] = useState<ReadonlySet<BuiltinModelProviderId>>(
     () => new Set(),
@@ -1214,6 +1215,7 @@ export function ModelProviderSection({
           onSelectPreset={handleSelectPresetFromPicker}
           onBack={() => setTemplatePickerOpen(false)}
           onConnectOpencode={() => setOpencodeLoginOpen(true)}
+          onConnectDeepseek={() => setDeepseekLoginOpen(true)}
           onCreateFromTemplate={(templateId) => {
             return handleCreateProvider({ templateId });
           }}
@@ -1286,6 +1288,16 @@ export function ModelProviderSection({
       <OpencodeLoginDialog
         open={opencodeLoginOpen}
         onOpenChange={setOpencodeLoginOpen}
+        onConnected={(providerId) => {
+          setTemplatePickerOpen(false);
+          void refreshProviderPanelAfterAuthChange({ refreshReason: "auth" }).finally(() => {
+            setSelectedNodeKey(createCustomProviderNodeKey(providerId));
+          });
+        }}
+      />
+      <DeepseekLoginDialog
+        open={deepseekLoginOpen}
+        onOpenChange={setDeepseekLoginOpen}
         onConnected={(providerId) => {
           setTemplatePickerOpen(false);
           void refreshProviderPanelAfterAuthChange({ refreshReason: "auth" }).finally(() => {
@@ -1504,6 +1516,191 @@ function OpencodeLoginDialog({
         <div className="flex justify-end">
           <Button type="button" variant="outline" size="sm" onClick={() => onOpenChange(false)}>
             {intl.formatMessage({ id: "settings.modelProvider.opencodeLogin.close" })}
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function DeepseekLoginDialog({
+  open,
+  onOpenChange,
+  onConnected,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onConnected: (providerId: string) => void;
+}) {
+  const { intl, locale } = useZCodeIntl();
+  const { providerSettingsService } = useServices();
+  const platform = usePlatform();
+  const [phase, setPhase] = useState<"idle" | "starting" | "pending" | "error">("idle");
+  const [authorizeUrl, setAuthorizeUrl] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const onConnectedRef = useRef(onConnected);
+  const onOpenChangeRef = useRef(onOpenChange);
+  onConnectedRef.current = onConnected;
+  onOpenChangeRef.current = onOpenChange;
+  const deepseekLocale = locale.toLowerCase().startsWith("zh") ? "zh_CN" : "en_US";
+
+  const close = () => {
+    void providerSettingsService.cancelDeepseekLogin?.();
+    onOpenChange(false);
+  };
+
+  useEffect(() => {
+    if (!open) {
+      setPhase("idle");
+      setAuthorizeUrl(null);
+      setMessage(null);
+      return;
+    }
+    const beginLogin = providerSettingsService.beginDeepseekLogin;
+    if (!beginLogin) {
+      setPhase("error");
+      setMessage(intl.formatMessage({ id: "settings.modelProvider.deepseekAccount.unsupported" }));
+      return;
+    }
+    let cancelled = false;
+    setPhase("starting");
+    setMessage(null);
+    void (async () => {
+      try {
+        const result = await beginLogin({ force: false, locale: deepseekLocale });
+        if (cancelled) return;
+        if (result.status === "already-connected") {
+          const status = await providerSettingsService.getDeepseekAccountStatus?.();
+          const providerId = result.providerId ?? status?.providerId;
+          if (providerId) {
+            onConnectedRef.current(providerId);
+            onOpenChangeRef.current(false);
+          } else {
+            setPhase("error");
+            setMessage(
+              intl.formatMessage({ id: "settings.modelProvider.deepseekAccount.unsupported" }),
+            );
+          }
+          return;
+        }
+        if (!result.authorizeUrl) {
+          setPhase("error");
+          setMessage(
+            intl.formatMessage({ id: "settings.modelProvider.deepseekLogin.invalidResponse" }),
+          );
+          return;
+        }
+        setAuthorizeUrl(result.authorizeUrl);
+        setPhase("pending");
+        platform.openExternal(result.authorizeUrl);
+      } catch (error) {
+        if (cancelled) return;
+        logger.error("[ModelProviderSection] 启动 DeepSeek 登录失败", error);
+        setPhase("error");
+        setMessage(
+          intl.formatMessage(
+            { id: "settings.modelProvider.deepseekLogin.error" },
+            { error: error instanceof Error ? error.message : String(error) },
+          ),
+        );
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [open, providerSettingsService, platform, intl, deepseekLocale]);
+
+  useEffect(() => {
+    if (!open || phase !== "pending") return;
+    const pollLogin = providerSettingsService.pollDeepseekLogin;
+    if (!pollLogin) return;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const poll = async () => {
+      try {
+        const result = await pollLogin();
+        if (cancelled) return;
+        if (result.status === "pending") {
+          timer = setTimeout(poll, 1_000);
+          return;
+        }
+        if (result.status === "success") {
+          onConnectedRef.current(result.providerId);
+          onOpenChangeRef.current(false);
+          return;
+        }
+        setPhase("error");
+        setMessage(
+          result.status === "expired"
+            ? intl.formatMessage({ id: "settings.modelProvider.deepseekLogin.expired" })
+            : result.status === "denied"
+              ? intl.formatMessage({ id: "settings.modelProvider.deepseekLogin.denied" })
+              : result.status === "cancelled"
+                ? intl.formatMessage({ id: "settings.modelProvider.deepseekLogin.cancelled" })
+                : (result.message ??
+                  intl.formatMessage({
+                    id: "settings.modelProvider.deepseekLogin.genericError",
+                  })),
+        );
+      } catch (error) {
+        if (cancelled) return;
+        logger.error("[ModelProviderSection] DeepSeek 登录轮询失败", error);
+        setPhase("error");
+        setMessage(
+          intl.formatMessage(
+            { id: "settings.modelProvider.deepseekLogin.error" },
+            { error: error instanceof Error ? error.message : String(error) },
+          ),
+        );
+      }
+    };
+    timer = setTimeout(poll, 1_000);
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, [open, phase, providerSettingsService, intl]);
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (next) onOpenChange(next);
+        else close();
+      }}
+    >
+      <DialogContent className="max-w-md">
+        <DialogTitle>
+          {intl.formatMessage({ id: "settings.modelProvider.deepseekLogin.title" })}
+        </DialogTitle>
+        <DialogDescription>
+          {intl.formatMessage({ id: "settings.modelProvider.deepseekLogin.description" })}
+        </DialogDescription>
+        {phase === "starting" ? (
+          <div className="flex items-center gap-2 text-ui-base text-foreground-subtle">
+            <LoaderCircleIcon className="size-4 animate-spin" aria-hidden="true" />
+            {intl.formatMessage({ id: "settings.modelProvider.deepseekLogin.starting" })}
+          </div>
+        ) : null}
+        {phase === "pending" && authorizeUrl ? (
+          <div className="space-y-3">
+            <p className="text-ui-sm text-foreground-subtle">
+              {intl.formatMessage({ id: "settings.modelProvider.deepseekLogin.waiting" })}
+            </p>
+            <Button type="button" size="sm" onClick={() => platform.openExternal(authorizeUrl)}>
+              <ExternalLinkIcon className="size-3.5" aria-hidden="true" />
+              {intl.formatMessage({ id: "settings.modelProvider.deepseekLogin.openBrowser" })}
+            </Button>
+          </div>
+        ) : null}
+        {phase === "error" && message ? (
+          <p role="alert" className="text-ui-base text-destructive">
+            {message}
+          </p>
+        ) : null}
+        <div className="flex justify-end">
+          <Button type="button" variant="outline" size="sm" onClick={close}>
+            {intl.formatMessage({ id: "settings.modelProvider.deepseekLogin.close" })}
           </Button>
         </div>
       </DialogContent>

@@ -3,6 +3,7 @@ import type { z } from "zod";
 import type { completeModelConfigDataSchema } from "@zcode/shared/model-config";
 import type {
   completeApiKeyAccessDataSchema,
+  completeDeepseekAccountAccessDataSchema,
   completeOpencodeAccountAccessDataSchema,
   completeZhipuAccountAccessDataSchema,
   completeProviderConfigDataSchema,
@@ -10,6 +11,7 @@ import type {
 import type { ConfigValidationIssue } from "./config-overlay.js";
 import {
   type ApiKeyAccessConfig,
+  type DeepseekAccountAccessConfig,
   ModelConfig,
   ModelConfigRules,
   type OpencodeAccountAccessConfig,
@@ -30,10 +32,14 @@ export type RegistryZhipuAccountAccessConfig = ZhipuAccountAccessConfig &
 export type RegistryOpencodeAccountAccessConfig = OpencodeAccountAccessConfig &
   z.infer<typeof completeOpencodeAccountAccessDataSchema>;
 
+export type RegistryDeepseekAccountAccessConfig = DeepseekAccountAccessConfig &
+  z.infer<typeof completeDeepseekAccountAccessDataSchema>;
+
 export type RegistryProviderAccessConfig =
   | (ApiKeyAccessConfig & z.infer<typeof completeApiKeyAccessDataSchema>)
   | RegistryZhipuAccountAccessConfig
-  | RegistryOpencodeAccountAccessConfig;
+  | RegistryOpencodeAccountAccessConfig
+  | RegistryDeepseekAccountAccessConfig;
 
 export type RegistryProviderConfig = ProviderConfig &
   z.infer<typeof completeProviderConfigDataSchema> & {
@@ -61,13 +67,18 @@ export function serializeRegistryProviderConfig(
               type: config.access.type,
               entitled: config.access.entitled,
             }
-          : {
-              type: config.access.type,
-              apiKey: config.access.apiKey,
-              ...(config.access.apiKeyManagementUrl === undefined
-                ? {}
-                : { apiKeyManagementUrl: config.access.apiKeyManagementUrl }),
-            },
+          : config.access.type === "deepseek-account"
+            ? {
+                type: config.access.type,
+                entitled: config.access.entitled,
+              }
+            : {
+                type: config.access.type,
+                apiKey: config.access.apiKey,
+                ...(config.access.apiKeyManagementUrl === undefined
+                  ? {}
+                  : { apiKeyManagementUrl: config.access.apiKeyManagementUrl }),
+              },
     api: {
       type: config.api.type,
       baseUrl: config.api.baseUrl,
@@ -299,7 +310,9 @@ export class ProviderConfigResolver {
         config.modelOrder ?? [],
       );
       const accessEntitled =
-        (config.access?.type !== "zhipu-account" && config.access?.type !== "opencode-account") ||
+        (config.access?.type !== "zhipu-account" &&
+          config.access?.type !== "opencode-account" &&
+          config.access?.type !== "deepseek-account") ||
         config.access.entitled === true;
       // 账号权益与当前连接是两件事。非当前账号仍保留设置展示，不向普通 Registry 发布模型。
       // Off-Peak 不定义 current，沿用其独立调度、隐藏和鉴权规则。

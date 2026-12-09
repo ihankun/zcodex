@@ -500,6 +500,8 @@ export interface ProviderRuntimeHeadersPort {
     accountAccess?: ZCodeProviderAccountAccess;
     /** OpenCode Go 登录 Provider 的请求期 token 刷新；不携带账号套餐字段。 */
     opencodeAccount?: true;
+    /** DeepSeek 账户登录 Provider 的请求期 token；不携带账号套餐字段。 */
+    deepseekAccount?: true;
     expectedAccountScope?: string;
     rejectedProjectTokenFingerprint?: string;
     abortSignal?: AbortSignal;

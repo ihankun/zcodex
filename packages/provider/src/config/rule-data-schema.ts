@@ -4,6 +4,7 @@ import { manualModelConfigSchema } from "./manual-model-config.js";
 export { manualModelConfigSchema, type ManualModelConfig } from "./manual-model-config.js";
 import {
   apiKeyAccessDataSchema,
+  deepseekAccountAccessDataSchema,
   opencodeAccountAccessDataSchema,
   personalProviderApiDataSchema,
   providerConfigDataSchema,
@@ -98,10 +99,14 @@ export const providerTemplateConfigRuleSchema = providerTemplateDataSchema.exten
   config: providerConfigDataSchema
     .pick({ logo: true, access: true, api: true, builtinModelIds: true })
     .extend({
-      // 普通模板仍以 API Key 为主；OpenCode Go 登录模板需要声明账号型 access，
+      // 普通模板仍以 API Key 为主；账号型模板需要声明自己的 access，
       // 让设置页在创建前就能识别“浏览器登录”而不是普通 Key 输入。
       access: z
-        .union([apiKeyAccessDataSchema.omit({ apiKey: true }), opencodeAccountAccessDataSchema])
+        .union([
+          apiKeyAccessDataSchema.omit({ apiKey: true }),
+          opencodeAccountAccessDataSchema,
+          deepseekAccountAccessDataSchema,
+        ])
         .nullable()
         .optional(),
     }),

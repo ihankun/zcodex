@@ -2941,6 +2941,8 @@ export const zcodeProviderRuntimeHeadersRequestParamsSchema = z
     accountAccess: zcodeProviderAccountAccessSchema.optional(),
     /** OpenCode Go 登录 Provider 的请求期 token 刷新；与账号套餐 access 互斥使用。 */
     opencodeAccount: z.literal(true).optional(),
+    /** DeepSeek 账户登录 Provider 的请求期 token；与账号套餐 access 互斥使用。 */
+    deepseekAccount: z.literal(true).optional(),
     expectedAccountScope: z
       .string()
       .regex(/^[a-f0-9]{64}$/)

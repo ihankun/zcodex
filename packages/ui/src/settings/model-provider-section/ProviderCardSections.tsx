@@ -552,6 +552,233 @@ export function ProviderOpencodeAccountSection({ providerId }: { providerId: str
   );
 }
 
+/** DeepSeek 账户区块：登录在 Host 的 loopback 回调里完成，卡片只展示状态和授权链接。 */
+export function ProviderDeepseekAccountSection({ providerId }: { providerId: string }) {
+  const { intl, locale } = useZCodeIntl();
+  const { providerSettingsService } = useServices();
+  const platform = usePlatform();
+  const [status, setStatus] = useState<{
+    connected: boolean;
+    availability: "available" | "unavailable";
+    unavailableReason?: string;
+    userId?: string;
+    accountName?: string;
+    modelCount: number;
+  } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [login, setLogin] = useState<{ authorizeUrl: string } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const deepseekLocale = locale.toLowerCase().startsWith("zh") ? "zh_CN" : "en_US";
+
+  const refreshStatus = useCallback(async () => {
+    const read = providerSettingsService.getDeepseekAccountStatus;
+    if (!read) return;
+    try {
+      setStatus(await read());
+    } catch (readError) {
+      logger.warn("[ProviderCardSections] 读取 DeepSeek 账户状态失败", readError);
+    }
+  }, [providerSettingsService]);
+
+  useEffect(() => {
+    void refreshStatus();
+  }, [refreshStatus, providerId]);
+
+  useEffect(() => {
+    if (!login) return;
+    const pollLogin = providerSettingsService.pollDeepseekLogin;
+    if (!pollLogin) return;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const poll = async () => {
+      try {
+        const result = await pollLogin();
+        if (cancelled) return;
+        if (result.status === "pending") {
+          timer = setTimeout(poll, 1_000);
+          return;
+        }
+        setLogin(null);
+        if (result.status === "success") {
+          await refreshStatus();
+          return;
+        }
+        setError(
+          result.status === "expired"
+            ? intl.formatMessage({ id: "settings.modelProvider.deepseekLogin.expired" })
+            : result.status === "denied"
+              ? intl.formatMessage({ id: "settings.modelProvider.deepseekLogin.denied" })
+              : result.status === "cancelled"
+                ? intl.formatMessage({ id: "settings.modelProvider.deepseekLogin.cancelled" })
+                : (result.message ??
+                  intl.formatMessage({
+                    id: "settings.modelProvider.deepseekLogin.genericError",
+                  })),
+        );
+      } catch (pollError) {
+        if (cancelled) return;
+        logger.error("[ProviderCardSections] DeepSeek 登录轮询失败", pollError);
+        setLogin(null);
+        setError(
+          intl.formatMessage(
+            { id: "settings.modelProvider.deepseekLogin.error" },
+            { error: pollError instanceof Error ? pollError.message : String(pollError) },
+          ),
+        );
+      }
+    };
+    timer = setTimeout(poll, 1_000);
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, [login, providerSettingsService, refreshStatus, intl]);
+
+  const startLogin = async () => {
+    const beginLogin = providerSettingsService.beginDeepseekLogin;
+    if (!beginLogin) {
+      setError(intl.formatMessage({ id: "settings.modelProvider.deepseekAccount.unsupported" }));
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await beginLogin({ force: true, locale: deepseekLocale });
+      if (result.status === "already-connected") {
+        await refreshStatus();
+        return;
+      }
+      if (!result.authorizeUrl) {
+        setError(
+          intl.formatMessage({ id: "settings.modelProvider.deepseekLogin.invalidResponse" }),
+        );
+        return;
+      }
+      setLogin({ authorizeUrl: result.authorizeUrl });
+      platform.openExternal(result.authorizeUrl);
+    } catch (loginError) {
+      logger.error("[ProviderCardSections] 启动 DeepSeek 登录失败", loginError);
+      setError(
+        intl.formatMessage(
+          { id: "settings.modelProvider.deepseekLogin.error" },
+          { error: loginError instanceof Error ? loginError.message : String(loginError) },
+        ),
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const cancelLogin = async () => {
+    setLogin(null);
+    await providerSettingsService.cancelDeepseekLogin?.();
+  };
+
+  const logout = async () => {
+    const signOut = providerSettingsService.logoutDeepseekAccount;
+    if (!signOut) return;
+    setBusy(true);
+    setError(null);
+    try {
+      setStatus(await signOut());
+    } catch (logoutError) {
+      logger.error("[ProviderCardSections] 退出 DeepSeek 登录失败", logoutError);
+      setError(
+        intl.formatMessage(
+          { id: "settings.modelProvider.deepseekAccount.logoutFailed" },
+          { error: logoutError instanceof Error ? logoutError.message : String(logoutError) },
+        ),
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const connected = status?.connected === true;
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <label className="shrink-0 whitespace-nowrap text-ui-base text-foreground-subtle">
+          {intl.formatMessage({ id: "settings.modelProvider.deepseekAccount.title" })}
+        </label>
+        <span
+          className="flex min-w-0 items-center gap-1.5 text-ui-sm"
+          title={status?.accountName ?? status?.userId}
+        >
+          <span
+            className={`size-1.5 shrink-0 rounded-full ${connected ? "bg-success" : "bg-foreground-subtlest"}`}
+            aria-hidden="true"
+          />
+          <span className="truncate">
+            {connected
+              ? intl.formatMessage(
+                  { id: "settings.modelProvider.deepseekAccount.connected" },
+                  { count: String(status?.modelCount ?? 0) },
+                )
+              : intl.formatMessage({
+                  id: "settings.modelProvider.deepseekAccount.disconnected",
+                })}
+          </span>
+        </span>
+      </div>
+      {login ? (
+        <div className="space-y-2 rounded-lg border border-border bg-surface-muted px-3 py-2">
+          <p className="text-ui-sm text-foreground-subtle">
+            {intl.formatMessage({ id: "settings.modelProvider.deepseekLogin.waiting" })}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => platform.openExternal(login.authorizeUrl)}
+            >
+              {intl.formatMessage({ id: "settings.modelProvider.deepseekLogin.openBrowser" })}
+            </Button>
+            <Button type="button" size="sm" variant="outline" onClick={() => void cancelLogin()}>
+              {intl.formatMessage({ id: "settings.modelProvider.deepseekLogin.close" })}
+            </Button>
+          </div>
+        </div>
+      ) : null}
+      {error ? (
+        <p role="alert" className="text-ui-sm text-destructive">
+          {error}
+        </p>
+      ) : null}
+      <div className="flex flex-wrap gap-2">
+        <Button
+          type="button"
+          size="sm"
+          variant={connected ? "outline" : "default"}
+          disabled={busy || login !== null}
+          onClick={() => void startLogin()}
+        >
+          {busy && !connected ? (
+            <LoaderCircleIcon className="size-3.5 animate-spin" aria-hidden="true" />
+          ) : null}
+          {intl.formatMessage({
+            id: connected
+              ? "settings.modelProvider.deepseekAccount.relogin"
+              : "settings.modelProvider.deepseekAccount.login",
+          })}
+        </Button>
+        {connected ? (
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            disabled={busy}
+            onClick={() => void logout()}
+          >
+            {intl.formatMessage({ id: "settings.modelProvider.deepseekAccount.logout" })}
+          </Button>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
 export function ProviderApiKeySection({
   apiKeyValue,
   apiKeyVisible,
@@ -654,7 +881,8 @@ export function ProviderModelsSection({
   const { intl } = useZCodeIntl();
   const { providerSettingsService } = useServices();
   // 登录 Provider 的成员由 workspace 同步维护；手工增删会在下次刷新时被覆盖。
-  const managedAccount = providerAccess?.type === "opencode-account";
+  const managedAccount =
+    providerAccess?.type === "opencode-account" || providerAccess?.type === "deepseek-account";
   const [addDialogOpen, setAddDialogOpen] = useState(false);
   const [addSaving, setAddSaving] = useState(false);
   const addSavingRef = useRef(false);

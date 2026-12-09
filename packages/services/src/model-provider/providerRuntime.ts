@@ -22,6 +22,10 @@ import {
 import {
   createModelSelectionService,
   createProviderSettingsService,
+  type DeepseekAccountStatusView,
+  type DeepseekLoginBeginView,
+  type DeepseekLoginPollView,
+  type IDeepseekAccountControl,
   type IModelSelectionService,
   type IOpencodeAccountControl,
   type IProviderSettingsService,
@@ -36,6 +40,7 @@ import {
   type OpencodeAccountService,
   type OpencodeWorkspaceModel,
 } from "./opencodeAccountService.js";
+import type { DeepseekAccountService } from "./deepseekAccountService.js";
 import { createServiceLogger } from "#src/logger/serviceLogger.js";
 
 const log = createServiceLogger("provider-runtime");
@@ -44,6 +49,7 @@ export interface ProviderRuntimeOptions extends ProviderConfigRuntimeOptions {
   readonly accountSource?: RefreshableProviderSource<AccountProviderConfigSnapshot>;
   readonly testConnectivity?: ProviderSettingsConnectivityTester;
   readonly opencodeAccount?: OpencodeAccountService;
+  readonly deepseekAccount?: DeepseekAccountService;
 }
 
 export interface ProviderRuntimeDependencies {
@@ -52,6 +58,7 @@ export interface ProviderRuntimeDependencies {
   readonly disposeAccountSource?: () => void;
   readonly testConnectivity?: ProviderSettingsConnectivityTester;
   readonly opencodeAccount?: OpencodeAccountService;
+  readonly deepseekAccount?: DeepseekAccountService;
   readonly modelSelectionConfiguredDefaultSource?: ModelSelectionConfiguredDefaultSource;
   readonly disposeModelSelectionConfiguredDefaultSource?: () => void;
 }
@@ -88,6 +95,7 @@ export class ProviderRuntime {
   readonly #modelSelectionRuntime: IModelSelectionService & { dispose(): void };
   readonly #disposeModelSelectionConfiguredDefaultSource?: () => void;
   readonly #disposeOpencodeAccountChange?: () => void;
+  readonly #disposeDeepseekAccountChange?: () => void;
   #startPromise: ReturnType<ProviderRegistryService["start"]> | null = null;
   #disposed = false;
 
@@ -132,11 +140,24 @@ export class ProviderRuntime {
         // 刷新失败由 AccountProviderService 的 last-known-good 与错误事件处理。
       });
     });
+    const deepseekAccountControl = dependencies.deepseekAccount
+      ? createDeepseekAccountControl({
+          account: dependencies.deepseekAccount,
+          facade: settingsFacade,
+          refreshAccountSource: () => accountSource.refresh?.("deepseek-account"),
+        })
+      : undefined;
+    this.#disposeDeepseekAccountChange = dependencies.deepseekAccount?.onDidChange(() => {
+      void Promise.resolve(accountSource.refresh?.("deepseek-account")).catch(() => {
+        // 刷新失败由 AccountProviderService 的 last-known-good 与错误事件处理。
+      });
+    });
     this.providerSettings = createProviderSettingsService(
       settingsFacade,
       ensureReady,
       dependencies.testConnectivity,
       opencodeAccountControl,
+      deepseekAccountControl,
     );
     this.#modelSelectionRuntime = createModelSelectionService(
       createNodeModelSelectionFacade(this.registryService),
@@ -162,6 +183,7 @@ export class ProviderRuntime {
     this.#disposed = true;
     this.#disposeBuiltinRecovery();
     this.#disposeOpencodeAccountChange?.();
+    this.#disposeDeepseekAccountChange?.();
     this.#modelSelectionRuntime.dispose();
     this.registryService.dispose();
     this.#disposeAccountSource?.();
@@ -364,6 +386,95 @@ function opencodeMaxOutputMap(apiType: OpencodeWorkspaceModel["api"]["type"]): s
     default:
       return '{"max_tokens": maxOutputTokens}';
   }
+}
+
+const DEEPSEEK_ACCOUNT_TEMPLATE_ID = "deepseek-account";
+const DEEPSEEK_ACCOUNT_PROVIDER_NAME = "DeepSeek Account";
+
+/**
+ * DeepSeek 账户登录编排。token 与 loopback 回调都留在 Host，
+ * Renderer 只拿到授权 URL 和状态；Provider 创建后复用模板里的两个固定模型。
+ */
+function createDeepseekAccountControl(input: {
+  readonly account: DeepseekAccountService;
+  readonly facade: ProviderSettingsFacade;
+  readonly refreshAccountSource: () => Promise<unknown> | unknown;
+}): IDeepseekAccountControl {
+  const findProvider = (view: ProviderSettingsView) =>
+    view.providers.find((provider) => provider.templateId === DEEPSEEK_ACCOUNT_TEMPLATE_ID);
+
+  const ensureProvider = async (): Promise<{
+    providerId: ProviderId;
+    modelCount: number;
+  }> => {
+    const view = input.facade.getView();
+    const existing = findProvider(view);
+    if (existing) {
+      return { providerId: existing.providerId, modelCount: existing.models.length };
+    }
+    const created = await input.facade.createPersonalProvider({
+      templateId: DEEPSEEK_ACCOUNT_TEMPLATE_ID,
+      providerName: DEEPSEEK_ACCOUNT_PROVIDER_NAME,
+      initialConfig: { access: { type: "deepseek-account" } },
+    });
+    await input.refreshAccountSource();
+    const next = input.facade.getView();
+    const provider = next.providers.find(
+      (candidate) => candidate.providerId === created.providerId,
+    );
+    return { providerId: created.providerId, modelCount: provider?.models.length ?? 0 };
+  };
+
+  const status = async (): Promise<DeepseekAccountStatusView> => {
+    const [accountStatus, view] = await Promise.all([
+      input.account.getStatus(),
+      Promise.resolve(input.facade.getView()),
+    ]);
+    const provider = findProvider(view);
+    return {
+      connected: accountStatus.connected,
+      availability: accountStatus.availability,
+      ...(accountStatus.unavailableReason
+        ? { unavailableReason: accountStatus.unavailableReason }
+        : {}),
+      ...(accountStatus.userId ? { userId: accountStatus.userId } : {}),
+      ...(accountStatus.accountName ? { accountName: accountStatus.accountName } : {}),
+      ...(provider ? { providerId: provider.providerId } : {}),
+      modelCount: provider?.models.length ?? 0,
+    };
+  };
+
+  return {
+    async begin(options = {}): Promise<DeepseekLoginBeginView> {
+      const result = await input.account.beginLogin(options);
+      if (result.status === "already-connected") {
+        const ensured = await ensureProvider();
+        await input.refreshAccountSource();
+        return { status: "already-connected", providerId: ensured.providerId };
+      }
+      return {
+        status: "pending",
+        authorizeUrl: result.authorizeUrl,
+        expiresAt: result.expiresAt,
+      };
+    },
+    async poll(): Promise<DeepseekLoginPollView> {
+      const result = await input.account.pollLogin();
+      if (result.status !== "success") return result;
+      const ensured = await ensureProvider();
+      await input.refreshAccountSource();
+      return { status: "success", ...ensured };
+    },
+    status,
+    async logout(): Promise<DeepseekAccountStatusView> {
+      await input.account.logout();
+      await input.refreshAccountSource();
+      return status();
+    },
+    async cancel(): Promise<void> {
+      await input.account.cancelLogin();
+    },
+  };
 }
 
 function createSettingsMutationTarget(

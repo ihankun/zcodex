@@ -349,11 +349,18 @@ export class AiSdkModelExecution {
       }
 
       case "anthropic": {
+        const headerOnlyAccount = providerConfig.access?.type === "deepseek-account";
         const provider = createAnthropic({
-          apiKey,
+          // DeepSeek 账户 token 只走 x-dsh-auth-token；SDK 需要一个非空 key 才构造 factory，
+          // 真正的 x-api-key/Authorization 会在 fetch 边界被移除。
+          apiKey: headerOnlyAccount ? "deepseek-account" : apiKey,
           baseURL: normalizeAnthropicBaseURL(providerConfig.baseURL),
-          fetch: createAnthropicCompatFetch(optionFetch),
-          headers: withAnthropicAuthorizationHeader(apiKey, headers),
+          fetch: headerOnlyAccount
+            ? createAnthropicHeaderOnlyFetch(createAnthropicCompatFetch(optionFetch))
+            : createAnthropicCompatFetch(optionFetch),
+          headers: headerOnlyAccount
+            ? withoutAnthropicSdkAuthHeaders(headers)
+            : withAnthropicAuthorizationHeader(apiKey, headers),
         });
         return provider as LanguageModelFactory;
       }
@@ -524,6 +531,29 @@ function withAnthropicAuthorizationHeader(
   return {
     [AUTHORIZATION_HEADER_NAME]: `Bearer ${apiKey}`,
     ...headers,
+  };
+}
+
+/** DeepSeek 账户模式只允许 x-dsh-auth-token，不从静态 Header 带 SDK 认证头。 */
+function withoutAnthropicSdkAuthHeaders(
+  headers: Record<string, string> | undefined,
+): Record<string, string> | undefined {
+  if (!headers) return headers;
+  return Object.fromEntries(
+    Object.entries(headers).filter(([name]) => {
+      const lower = name.toLowerCase();
+      return lower !== "x-api-key" && lower !== "authorization";
+    }),
+  );
+}
+
+/** SDK 会在 fetch 前补 x-api-key/Authorization；账户 token 模式在边界统一移除。 */
+function createAnthropicHeaderOnlyFetch(fetchImpl: ProviderFetch): ProviderFetch {
+  return async (input, init) => {
+    const request = new Request(input, init);
+    request.headers.delete("x-api-key");
+    request.headers.delete("authorization");
+    return fetchImpl(request);
   };
 }
 

@@ -71,6 +71,14 @@ export interface AccountProviderConnectionResolverOptions {
       readonly orgId?: string;
     }>;
   };
+  /** DeepSeek 账户登录 Provider 的账号事实；未装配时只能 fail-closed。 */
+  readonly deepseekAccount?: {
+    getStatus(): Promise<{
+      readonly availability: "available" | "unavailable";
+      readonly unavailableReason?: AccountProviderUnavailableReason;
+      readonly userId?: string;
+    }>;
+  };
 }
 
 export interface CodingPlanFamilyAvailabilityResolverOptions {
@@ -330,6 +338,34 @@ export function createAccountProviderConnectionResolver(
             providerId,
             status: "available",
             ...(status.orgId ? { connectionKey: status.orgId } : {}),
+            current: true,
+          });
+          continue;
+        }
+        connections.push({
+          providerId,
+          status: "unavailable",
+          unavailableReason: status.unavailableReason ?? "not-authenticated",
+        });
+      }
+    }
+
+    // DeepSeek 账户登录同样只看 Host token；token 没有 refresh，失效后只能重新登录。
+    const deepseekProviders = configuredProviders
+      .entries()
+      .filter(([, config]) => config.access?.type === "deepseek-account");
+    if (deepseekProviders.length > 0) {
+      const status = await options.deepseekAccount?.getStatus();
+      for (const [providerId] of deepseekProviders) {
+        if (!status) {
+          connections.push({ providerId, status: "unknown" });
+          continue;
+        }
+        if (status.availability === "available") {
+          connections.push({
+            providerId,
+            status: "available",
+            ...(status.userId ? { connectionKey: status.userId } : {}),
             current: true,
           });
           continue;

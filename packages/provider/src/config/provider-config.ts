@@ -5,6 +5,7 @@ import {
   completeApiKeyAccessDataSchema,
   completeZhipuAccountAccessDataSchema,
   completeOpencodeAccountAccessDataSchema,
+  completeDeepseekAccountAccessDataSchema,
   completeProviderApiDataSchema,
   completeProviderConfigDataSchema,
   type providerApiTypeDataSchema,
@@ -15,6 +16,7 @@ import {
   type apiKeyAccessDataSchema,
   type zhipuAccountAccessDataSchema,
   type opencodeAccountAccessDataSchema,
+  type deepseekAccountAccessDataSchema,
   type providerAccessDataSchema,
   type providerApiDataSchema,
   type providerConfigDataSchema,
@@ -151,10 +153,49 @@ export class OpencodeAccountAccessConfig extends ConfigOverlay<OpencodeAccountAc
   }
 }
 
+export type DeepseekAccountAccessConfigInput = Omit<DeepseekAccountAccessConfigObject, "type">;
+
+export type DeepseekAccountAccessConfigObject = Readonly<
+  z.infer<typeof deepseekAccountAccessDataSchema>
+>;
+
+/**
+ * DeepSeek Platform 浏览器登录。entitled 只由 Account Overlay 写入运行时快照，
+ * 不保存到用户配置；配置文件里只有 type。
+ */
+export class DeepseekAccountAccessConfig extends ConfigOverlay<DeepseekAccountAccessConfig> {
+  readonly type = "deepseek-account" as const;
+  readonly entitled?: DeepseekAccountAccessConfigInput["entitled"];
+
+  constructor(input: DeepseekAccountAccessConfigInput = {}) {
+    super();
+    this.entitled = input.entitled;
+    Object.freeze(this);
+  }
+
+  overlay(next: DeepseekAccountAccessConfig): DeepseekAccountAccessConfig {
+    return new DeepseekAccountAccessConfig({
+      entitled: this.overlayValue(this.entitled, next.entitled),
+    });
+  }
+
+  validateComplete(path: readonly string[] = []): readonly ConfigValidationIssue[] {
+    return validateConfigSchema(completeDeepseekAccountAccessDataSchema, this.toJSON(), path);
+  }
+
+  toJSON(): DeepseekAccountAccessConfigObject {
+    return {
+      type: this.type,
+      ...objectWithoutUndefined({ entitled: this.entitled }),
+    };
+  }
+}
+
 export type ProviderAccessConfig =
   | ApiKeyAccessConfig
   | ZhipuAccountAccessConfig
-  | OpencodeAccountAccessConfig;
+  | OpencodeAccountAccessConfig
+  | DeepseekAccountAccessConfig;
 
 export type ProviderAccessConfigObject = Readonly<z.infer<typeof providerAccessDataSchema>>;
 
@@ -550,6 +591,8 @@ function overlayProviderAccess(
       return current.overlay(next as ZhipuAccountAccessConfig);
     case "opencode-account":
       return current.overlay(next as OpencodeAccountAccessConfig);
+    case "deepseek-account":
+      return current.overlay(next as DeepseekAccountAccessConfig);
   }
 }
 

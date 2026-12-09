@@ -288,6 +288,15 @@ export {
 export { createAccountRequestAuthService } from "./model-provider/accountRequestAuthService.js";
 export type { IAccountRequestAuthService } from "./model-provider/accountRequestAuthService.js";
 export { createOpencodeAccountService } from "./model-provider/opencodeAccountService.js";
+export { createDeepseekAccountService } from "./model-provider/deepseekAccountService.js";
+export type {
+  DeepseekAccountService,
+  DeepseekAccountStatus,
+  DeepseekCredential,
+  DeepseekLoginBegin,
+  DeepseekLoginBeginResult,
+  DeepseekLoginPollResult,
+} from "./model-provider/deepseekAccountService.js";
 export type {
   OpencodeAccountService,
   OpencodeAccountStatus,
@@ -538,6 +547,7 @@ import { bindAccountProviderInvalidation } from "./model-provider/accountProvide
 import { AccountProviderApiClient } from "./model-provider/accountProviderApiClient.js";
 import { createAccountProjectTokenClient } from "./model-provider/accountProjectTokenClient.js";
 import { createOpencodeAccountService } from "./model-provider/opencodeAccountService.js";
+import { createDeepseekAccountService } from "./model-provider/deepseekAccountService.js";
 import { AccountProviderApiKeyResolver } from "./model-provider/accountProviderApiKeyResolver.js";
 import { createProviderConfigRuntime } from "./model-provider/providerConfigRuntime.js";
 import { fetchZCodeBuiltinRemoteRelease } from "./model-provider/zcodeBuiltinRemoteConfig.js";
@@ -1725,6 +1735,10 @@ export function createLocalServices(options: {
     credentialService,
     appVersion: ZCODE_VERSION,
   });
+  const deepseekAccountService = createDeepseekAccountService({
+    credentialService,
+    appVersion: ZCODE_VERSION,
+  });
   const accountProviderConfigSource = createAccountProviderConfigSource({
     loadSessionRevision: async () =>
       (await oauthCredentialRepo.loadSessionSnapshot())[OAUTH_SESSION_REVISION_KEY] ?? null,
@@ -1748,6 +1762,7 @@ export function createLocalServices(options: {
       loadStartPlanMaterial,
     }),
     opencodeAccount: opencodeAccountService,
+    deepseekAccount: deepseekAccountService,
   });
   const accountProviderRuntimeLog = createServiceLogger("account-provider-runtime");
   const modelSelectionConfiguredDefaultSource = new NodeModelSelectionConfigRepository({
@@ -1796,6 +1811,7 @@ export function createLocalServices(options: {
     configRuntime: providerConfigRuntime,
     accountSource: accountProviderConfigSource,
     opencodeAccount: opencodeAccountService,
+    deepseekAccount: deepseekAccountService,
     modelSelectionConfiguredDefaultSource,
     disposeModelSelectionConfiguredDefaultSource: () =>
       modelSelectionConfiguredDefaultSource.dispose(),
@@ -1812,6 +1828,7 @@ export function createLocalServices(options: {
       accountProviderRefreshErrorDispose();
       accountProviderConfigSource.dispose();
       opencodeAccountService.dispose();
+      deepseekAccountService.dispose();
     },
   });
   handleOAuthProviderLogout = createOAuthProviderLogoutHandler({
@@ -2482,6 +2499,7 @@ export function createLocalServices(options: {
       : {}),
     accountRequestAuthService,
     resolveOpencodeAccountRequestAuth: () => opencodeAccountService.resolveRequestAuth(),
+    resolveDeepseekAccountRequestAuth: () => deepseekAccountService.resolveRequestAuth(),
     readRequestVerificationConfig: () =>
       codingPlanSubscriptionService.getRequestVerificationConfig(),
     ...(modelSelectionReadinessSource ? { modelSelectionReadinessSource } : {}),

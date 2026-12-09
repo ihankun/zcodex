@@ -4,6 +4,7 @@ import { providerConfigDataSchema } from "./provider-data-schema.js";
 import { ModelConfig, ModelConfigRules } from "./model-config.js";
 import {
   ApiKeyAccessConfig,
+  DeepseekAccountAccessConfig,
   OpencodeAccountAccessConfig,
   ProviderApiConfig,
   ProviderConfig,
@@ -30,7 +31,7 @@ const accountProviderConfigSchema = providerConfigDataSchema
     // Account 运行时快照只表达权益，不携带凭据或套餐细节。
     access: z
       .object({
-        type: z.enum(["zhipu-account", "opencode-account"]),
+        type: z.enum(["zhipu-account", "opencode-account", "deepseek-account"]),
         entitled: z.boolean().nullable().optional(),
       })
       .strict()
@@ -161,7 +162,9 @@ function createProviderConfig(config: z.infer<typeof providerConfigDataSchema>):
           ? new ZhipuAccountAccessConfig(config.access)
           : config.access.type === "opencode-account"
             ? new OpencodeAccountAccessConfig(config.access)
-            : new ApiKeyAccessConfig(config.access),
+            : config.access.type === "deepseek-account"
+              ? new DeepseekAccountAccessConfig(config.access)
+              : new ApiKeyAccessConfig(config.access),
     api: config.api == null ? config.api : new ProviderApiConfig(config.api),
   });
 }

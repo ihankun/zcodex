@@ -1,4 +1,5 @@
 import {
+  DeepseekAccountAccessConfig,
   OpencodeAccountAccessConfig,
   ProviderConfig,
   ProviderConfigMap,
@@ -56,6 +57,16 @@ export function createFailClosedAccountProviderConfigSnapshot(
             providerId,
             new ProviderConfig({
               access: new OpencodeAccountAccessConfig({ entitled: false }),
+            }),
+          ] as const,
+        ];
+      }
+      if (access?.type === "deepseek-account") {
+        return [
+          [
+            providerId,
+            new ProviderConfig({
+              access: new DeepseekAccountAccessConfig({ entitled: false }),
             }),
           ] as const,
         ];

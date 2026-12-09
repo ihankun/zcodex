@@ -70,15 +70,34 @@ export const opencodeAccountAccessDataSchema = z
   })
   .strict();
 
+/**
+ * DeepSeek Platform 浏览器登录的 Provider。
+ * 与 OpenCode 一样，entitled 只由 Account Overlay 写入运行时快照。
+ */
+export const completeDeepseekAccountAccessDataSchema = z
+  .object({
+    type: z.literal("deepseek-account"),
+    entitled: z.boolean(),
+  })
+  .strict();
+export const deepseekAccountAccessDataSchema = z
+  .object({
+    ...sparseShape(completeDeepseekAccountAccessDataSchema.shape),
+    type: completeDeepseekAccountAccessDataSchema.shape.type,
+  })
+  .strict();
+
 export const providerAccessDataSchema = z.discriminatedUnion("type", [
   apiKeyAccessDataSchema,
   zhipuAccountAccessDataSchema,
   opencodeAccountAccessDataSchema,
+  deepseekAccountAccessDataSchema,
 ]);
 export const completeProviderAccessDataSchema = z.discriminatedUnion("type", [
   completeApiKeyAccessDataSchema,
   completeZhipuAccountAccessDataSchema,
   completeOpencodeAccountAccessDataSchema,
+  completeDeepseekAccountAccessDataSchema,
 ]);
 
 export const completeProviderApiDataSchema = z

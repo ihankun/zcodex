@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "revision": 54,
+  "revision": 55,
   "config": {
     "providerConfigRules": {
       "templateRules": [
@@ -296,6 +296,27 @@
             "access": {
               "type": "api-key",
               "apiKeyManagementUrl": "https://platform.deepseek.com/api_keys"
+            },
+            "api": {
+              "type": "anthropic-messages",
+              "baseUrl": "https://api.deepseek.com/anthropic"
+            },
+            "builtinModelIds": ["deepseek-flash", "deepseek-v4-pro"],
+            "logo": {
+              "type": "builtin",
+              "key": "deepseek"
+            }
+          }
+        },
+        {
+          "templateId": "deepseek-account",
+          "templateNameMap": {
+            "zh-CN": "DeepSeek 账户",
+            "en-US": "DeepSeek Account"
+          },
+          "config": {
+            "access": {
+              "type": "deepseek-account"
             },
             "api": {
               "type": "anthropic-messages",
@@ -5419,6 +5440,20 @@
         {
           "modelId": "deepseek-v4-pro",
           "templateId": "deepseek",
+          "config": {
+            "enabled": true
+          }
+        },
+        {
+          "modelId": "deepseek-flash",
+          "templateId": "deepseek-account",
+          "config": {
+            "enabled": true
+          }
+        },
+        {
+          "modelId": "deepseek-v4-pro",
+          "templateId": "deepseek-account",
           "config": {
             "enabled": true
           }

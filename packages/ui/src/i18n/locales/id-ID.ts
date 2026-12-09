@@ -9462,6 +9462,30 @@ const idID: Record<string, string> = {
   "settings.modelProvider.opencodeLogin.invalidResponse":
     "OpenCode returned an invalid authorization response.",
   "settings.modelProvider.providerBalance.unavailable.notSignedIn": "Sign in to OpenCode first",
+  "settings.modelProvider.deepseekAccount.browserLogin": "Browser sign-in",
+  "settings.modelProvider.deepseekAccount.title": "DeepSeek account",
+  "settings.modelProvider.deepseekAccount.connected": "Signed in · {count} models",
+  "settings.modelProvider.deepseekAccount.disconnected": "Not signed in",
+  "settings.modelProvider.deepseekAccount.login": "Sign in with browser",
+  "settings.modelProvider.deepseekAccount.relogin": "Sign in again",
+  "settings.modelProvider.deepseekAccount.logout": "Sign out",
+  "settings.modelProvider.deepseekAccount.logoutFailed": "Failed to sign out: {error}",
+  "settings.modelProvider.deepseekAccount.unsupported":
+    "DeepSeek sign-in is not available in this environment.",
+  "settings.modelProvider.deepseekLogin.title": "Sign in to DeepSeek",
+  "settings.modelProvider.deepseekLogin.description":
+    "Sign in to your DeepSeek account in the browser.",
+  "settings.modelProvider.deepseekLogin.openBrowser": "Open authorization page",
+  "settings.modelProvider.deepseekLogin.waiting": "Waiting for browser authorization…",
+  "settings.modelProvider.deepseekLogin.starting": "Starting sign-in…",
+  "settings.modelProvider.deepseekLogin.close": "Close",
+  "settings.modelProvider.deepseekLogin.error": "DeepSeek sign-in failed: {error}",
+  "settings.modelProvider.deepseekLogin.expired": "The authorization expired. Start sign-in again.",
+  "settings.modelProvider.deepseekLogin.denied": "Authorization was denied.",
+  "settings.modelProvider.deepseekLogin.cancelled": "Sign-in was cancelled.",
+  "settings.modelProvider.deepseekLogin.genericError": "DeepSeek sign-in did not complete.",
+  "settings.modelProvider.deepseekLogin.invalidResponse":
+    "DeepSeek returned an invalid authorization response.",
 };
 
 export default idID;
