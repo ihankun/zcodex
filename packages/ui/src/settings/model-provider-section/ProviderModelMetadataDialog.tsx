@@ -59,6 +59,7 @@ export function ProviderModelMetadataDialog({
   onCommit,
   modelConfigResolutionPending = false,
   modelIdReadOnly = false,
+  triggerHidden = false,
   saving = false,
   modelDefaultsLoaded = false,
   onModelIdBlur,
@@ -77,6 +78,8 @@ export function ProviderModelMetadataDialog({
   onCommit: () => boolean | Promise<boolean>;
   modelConfigResolutionPending?: boolean;
   modelIdReadOnly?: boolean;
+  /** 受管 Provider 的模型能力由同步维护，不提供手工编辑入口。 */
+  triggerHidden?: boolean;
   saving?: boolean;
   modelDefaultsLoaded?: boolean;
   onModelIdBlur?: () => void;
@@ -128,7 +131,7 @@ export function ProviderModelMetadataDialog({
   const maxOutputTokensInputDisabled = mode === "add" && !draft.idValue.trim();
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      {mode === "edit" ? (
+      {mode === "edit" && !triggerHidden ? (
         <DialogTrigger asChild>
           <Button
             type="button"

@@ -9094,7 +9094,7 @@ const hiIN: Record<string, string> = {
   "voiceInput.error.failed": "स्पीच रिकग्निशन विफल रहा। फिर कोशिश करें।",
   "settings.modelProvider.opencodeAccount.browserLogin": "Browser sign-in",
   "settings.modelProvider.opencodeAccount.title": "OpenCode account",
-  "settings.modelProvider.opencodeAccount.connected": "Signed in to OpenCode{org} · {count} models",
+  "settings.modelProvider.opencodeAccount.connected": "Signed in · {count} models",
   "settings.modelProvider.opencodeAccount.disconnected": "Not signed in",
   "settings.modelProvider.opencodeAccount.login": "Sign in with browser",
   "settings.modelProvider.opencodeAccount.relogin": "Sign in again",
@@ -9121,8 +9121,6 @@ const hiIN: Record<string, string> = {
   "settings.modelProvider.opencodeLogin.genericError": "OpenCode sign-in did not complete.",
   "settings.modelProvider.opencodeLogin.invalidResponse":
     "OpenCode returned an invalid authorization response.",
-  "settings.modelProvider.opencodeAccount.syncedModels":
-    "Models are synced from the OpenCode workspace",
 };
 
 export default hiIN;

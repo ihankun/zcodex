@@ -458,24 +458,26 @@ export function ProviderOpencodeAccountSection({ providerId }: { providerId: str
   const connected = status?.connected === true;
   return (
     <div className="space-y-2">
-      <div className="flex items-center justify-between gap-2">
-        <label className="block text-ui-base text-foreground-subtle">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <label className="shrink-0 whitespace-nowrap text-ui-base text-foreground-subtle">
           {intl.formatMessage({ id: "settings.modelProvider.opencodeAccount.title" })}
         </label>
-        <span className="flex items-center gap-1.5 text-ui-sm">
+        <span
+          className="flex min-w-0 items-center gap-1.5 text-ui-sm"
+          title={connected && status?.orgId ? status.orgId : undefined}
+        >
           <span
-            className={`size-1.5 rounded-full ${connected ? "bg-success" : "bg-foreground-subtlest"}`}
+            className={`size-1.5 shrink-0 rounded-full ${connected ? "bg-success" : "bg-foreground-subtlest"}`}
             aria-hidden="true"
           />
-          {connected
-            ? intl.formatMessage(
-                { id: "settings.modelProvider.opencodeAccount.connected" },
-                {
-                  org: status?.orgId ? ` · ${status.orgId}` : "",
-                  count: String(status?.modelCount ?? 0),
-                },
-              )
-            : intl.formatMessage({ id: "settings.modelProvider.opencodeAccount.disconnected" })}
+          <span className="truncate">
+            {connected
+              ? intl.formatMessage(
+                  { id: "settings.modelProvider.opencodeAccount.connected" },
+                  { count: String(status?.modelCount ?? 0) },
+                )
+              : intl.formatMessage({ id: "settings.modelProvider.opencodeAccount.disconnected" })}
+          </span>
         </span>
       </div>
       {login ? (
@@ -747,23 +749,19 @@ export function ProviderModelsSection({
         <span className="text-ui-base text-foreground-subtle">
           {intl.formatMessage({ id: "settings.modelProvider.models" })}
         </span>
-        <Button
-          type="button"
-          variant="secondary"
-          size="default"
-          className="rounded-lg"
-          data-testid={TID_MODEL_PROVIDER_ADD_MODEL_BUTTON}
-          onClick={openAddDialog}
-          disabled={managedAccount}
-          title={
-            managedAccount
-              ? intl.formatMessage({ id: "settings.modelProvider.opencodeAccount.syncedModels" })
-              : undefined
-          }
-        >
-          <Plus data-icon="inline-start" aria-hidden="true" />
-          {intl.formatMessage({ id: "settings.modelProvider.addModel" })}
-        </Button>
+        {managedAccount ? null : (
+          <Button
+            type="button"
+            variant="secondary"
+            size="default"
+            className="rounded-lg"
+            data-testid={TID_MODEL_PROVIDER_ADD_MODEL_BUTTON}
+            onClick={openAddDialog}
+          >
+            <Plus data-icon="inline-start" aria-hidden="true" />
+            {intl.formatMessage({ id: "settings.modelProvider.addModel" })}
+          </Button>
+        )}
       </div>
       {models.length > 0 ? (
         <div className="overflow-hidden rounded-lg border border-input-border bg-input">

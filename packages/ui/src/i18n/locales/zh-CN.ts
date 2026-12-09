@@ -8913,7 +8913,7 @@ const zhCN: Record<string, string> = {
   ...requestSecurityMessagesZhCN,
   "settings.modelProvider.opencodeAccount.browserLogin": "浏览器登录",
   "settings.modelProvider.opencodeAccount.title": "OpenCode 账户",
-  "settings.modelProvider.opencodeAccount.connected": "已登录 OpenCode{org} · {count} 个模型",
+  "settings.modelProvider.opencodeAccount.connected": "已登录 · {count} 个模型",
   "settings.modelProvider.opencodeAccount.disconnected": "未登录",
   "settings.modelProvider.opencodeAccount.login": "通过浏览器登录",
   "settings.modelProvider.opencodeAccount.relogin": "重新登录",
@@ -8938,7 +8938,6 @@ const zhCN: Record<string, string> = {
   "settings.modelProvider.opencodeLogin.denied": "授权被拒绝。",
   "settings.modelProvider.opencodeLogin.genericError": "OpenCode 登录未完成。",
   "settings.modelProvider.opencodeLogin.invalidResponse": "OpenCode 返回了无效的授权信息。",
-  "settings.modelProvider.opencodeAccount.syncedModels": "模型由 OpenCode workspace 同步维护",
 };
 
 export default zhCN;

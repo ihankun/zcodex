@@ -341,6 +341,7 @@ export function ModelRowInput({
             void editor.flush().catch(() => undefined);
           }}
           modelIdReadOnly={model.builtin || managedAccount}
+          triggerHidden={managedAccount}
         />
         {onDelete ? (
           <Button
