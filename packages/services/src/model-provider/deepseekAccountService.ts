@@ -438,7 +438,9 @@ export function createDeepseekAccountService(
       void finishCallback(current, 400, {});
       return;
     }
-    if (current.phase !== "pending" || current.callbackResponse) {
+    // 重复回调由 loopback server 在写入 callbackResponse 前拒绝；这里只检查登录阶段。
+    // 不能再用 callbackResponse 判断，因为当前响应已经挂到 pending 上。
+    if (current.phase !== "pending") {
       void finishCallback(current, 410, {});
       return;
     }
