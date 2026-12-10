@@ -1,25 +1,25 @@
-# DeepSeek Account 浏览器登录 Provider
+# DeepSeek 账户登录 Provider
 
 ## 状态
 
-实施中。2026-12-10 确认。
+已实现。2026-12-10 确认，同日补充显示名称调整、余额查询与 401/40003 失效清理。
 
 ## 目标
 
-新增一个独立的 **DeepSeek Account** 供应商：点击登录后通过 DeepSeek Platform 浏览器授权获取账户 token，直接用于对话，不需要用户创建/复制 API Key。
+新增一个独立的 **DeepSeek** 供应商（模板 `deepseek-account`）：点击登录后通过 DeepSeek Platform 浏览器授权获取账户 token，直接用于对话，不需要用户创建/复制 API Key。
 
 必须满足：
 
-- 现有 `deepseek` API Key 模板和实例保持不变，不迁移、不改写。
+- 现有 `deepseek` API Key 模板和实例保持不变，不迁移、不改写；显示名称改为 **DeepSeek API**，与新登录入口区分。
 - 新 Provider 是 `deepseek-account` 模板的独立实例，与旧 Provider 平级，可在模型列表切换。
 - 第一版只做桌面端，只提供两个固定模型：`deepseek-flash`、`deepseek-v4-pro`。
 - 登录 token 只保存在 Host 加密凭据库，不进入配置、协议、Renderer 或日志。
+- 设置页与输入框浮层显示账户余额；余额接口与推理共用同一 Host token。
 
 ## 非目标
 
 - 不做 Web / 手机 / 远程 Host 的浏览器登录回调。
 - 不做 DeepSeek 账户模型动态目录；模型固定为两个内置模型。
-- 不做账户余额查询；余额仍由现有 API Key Provider 提供。
 - 不迁移或复用现有 `deepseek` API Key 实例。
 - 不实现 token 刷新；DeepSeek 账户 token 没有 refresh 流程。
 
@@ -66,7 +66,7 @@ DeepSeek Platform 使用 Authorization Code + PKCE + 本地 loopback 回调：
 
 ## 请求鉴权
 
-DeepSeek Account 使用 **Anthropic Messages** 协议：
+DeepSeek 账户使用 **Anthropic Messages** 协议：
 
 ```text
 baseURL: https://api.deepseek.com/anthropic
@@ -78,7 +78,36 @@ header:  x-dsh-auth-token: <account token>
   - 不发送 `x-api-key`；
   - 不发送 `Authorization: Bearer`；
   - 保留请求期注入的 `x-dsh-auth-token`。
-- 认证失败（401/业务码 40003）由用户重新登录处理；第一期不在状态查询里主动探测远端。
+- 认证失败（HTTP 401 / 业务码 40003）由 Host 清理本地 token，并提示用户重新登录；网络或临时协议失败不清理，避免离线误登出。
+
+## 余额查询
+
+复用现有 Provider 余额 UI（设置页供应商详情 + 输入框浮层）：
+
+```text
+GET https://platform.deepseek.com/api/v0/users/get_user_summary
+  x-dsh-auth-token: <account token>
+  + 与登录相同的 x-client-* 头
+← { normal_wallets: [{ currency, balance }],
+    bonus_wallets:  [{ currency, balance }] }
+```
+
+- 该接口与 API Key 的 `https://api.deepseek.com/user/balance` 不同：前者认账户 token，后者认 `Authorization: Bearer`。
+- `normal_wallets` 映射为充值余额（`toppedUp`），`bonus_wallets` 映射为赠金（`granted`），`total` 为两者之和。
+- 金额一律按十进制字符串用 BigInt 求和，不转浮点；未知币种原样展示 `CODE 金额`。
+- 现有金额余额模型只承载一个币种：多币种时取第一个有余额的钱包币种，避免把不同币种相加。
+- 没有钱包数据时返回空结果，UI 显示「暂不可用」，不伪造 0 余额。
+- 余额查询失败不能回退到 API Key 余额：两种凭据属于不同账号体系。
+
+## 失效清理
+
+- `getStatus()` 与 `getBalance()` 命中 HTTP 401 或业务码 40003 时：
+  1. 删除 Host 凭据库中的 `deepseek-account:oauth`；
+  2. 触发 `onDidChange` → Account Overlay 刷新 → 模型从 Registry 撤回；
+  3. 余额 UI 显示「请先登录」，设置卡片恢复登录按钮。
+- `getStatus()` 成功校验后 60 秒内复用结果，避免设置页刷新反复请求 Profile。
+- 网络错误、超时、非鉴权的 5xx 不清理 token：状态查询保留登录，余额查询返回不可用，下次再试。
+- 推理请求的 401 仍由 Provider 错误链路呈现；Host 不解析推理响应，避免把业务错误误判成登录失效。
 
 ## 模型
 
@@ -87,7 +116,7 @@ header:  x-dsh-auth-token: <account token>
 ```json
 {
   "templateId": "deepseek-account",
-  "templateNameMap": { "zh-CN": "DeepSeek 账户", "en-US": "DeepSeek Account" },
+  "templateNameMap": { "zh-CN": "DeepSeek", "en-US": "DeepSeek" },
   "config": {
     "access": { "type": "deepseek-account" },
     "api": {
@@ -129,9 +158,11 @@ begin → auth_init → 浏览器授权 → callback code → auth_exchange
 
 ## 验收场景
 
-1. 添加供应商页出现独立的 “DeepSeek 账户”，旧 “DeepSeek” API Key 模板不变。
+1. 添加供应商页出现独立的 “DeepSeek”，旧 API Key 模板显示为 “DeepSeek API”；已有实例的名称在读取时同步迁移。
 2. 点击登录后打开 `platform.deepseek.com/dsh/authorize`；浏览器授权成功回到本机回调页，Provider 自动创建。
 3. 新 Provider 显示两个模型，可直接对话；请求头只有 `x-dsh-auth-token`，没有 `x-api-key`/Bearer。
-4. 退出登录后 Provider 显示未登录，模型从可选列表撤回；重新登录后恢复。
-5. 关闭登录窗口/登录超时，不残留 loopback server 或 pending 状态。
-6. 旧 DeepSeek API Key Provider 及其模型继续可用，新旧可在对话中切换。
+4. 设置页与输入框浮层都能查询账户余额，金额与平台 `get_user_summary` 一致。
+5. 退出登录后 Provider 显示未登录，模型从可选列表撤回；重新登录后恢复。
+6. 余额/状态查询返回 401 或 40003 时，本地 token 被删除，模型撤回，余额显示“请先登录”，设置卡片恢复登录按钮。
+7. 关闭登录窗口/登录超时，不残留 loopback server 或 pending 状态。
+8. 旧 DeepSeek API Key Provider 及其模型继续可用，新旧可在对话中切换。

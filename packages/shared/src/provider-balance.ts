@@ -5,7 +5,7 @@
  * 新增一个 provider 只需要改这里（外加对应的 provider 实现）。
  *
  * 注意 providerId 是配置里的 id：模板创建的 provider 沿用 templateId
- * （例如内置模板 `deepseek` / `opencode-go-chat`）。
+ * （例如内置模板 `deepseek` / `deepseek-account` / `opencode-go-chat`）。
  */
 
 export type ProviderBalanceKind =
@@ -36,6 +36,7 @@ const OPENCODE_GO_PROVIDER_IDS = [
 
 export const PROVIDER_BALANCE_SOURCES: readonly ProviderBalanceSource[] = [
   { providerId: "deepseek", kind: "money" },
+  { providerId: "deepseek-account", kind: "money" },
   ...OPENCODE_GO_PROVIDER_IDS.map((providerId) => ({
     providerId,
     kind: "usage-windows" as const,

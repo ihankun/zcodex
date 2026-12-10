@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "revision": 55,
+  "revision": 56,
   "config": {
     "providerConfigRules": {
       "templateRules": [
@@ -289,8 +289,8 @@
         {
           "templateId": "deepseek",
           "templateNameMap": {
-            "zh-CN": "DeepSeek",
-            "en-US": "DeepSeek"
+            "zh-CN": "DeepSeek API",
+            "en-US": "DeepSeek API"
           },
           "config": {
             "access": {
@@ -311,8 +311,8 @@
         {
           "templateId": "deepseek-account",
           "templateNameMap": {
-            "zh-CN": "DeepSeek 账户",
-            "en-US": "DeepSeek Account"
+            "zh-CN": "DeepSeek",
+            "en-US": "DeepSeek"
           },
           "config": {
             "access": {

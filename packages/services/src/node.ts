@@ -3136,10 +3136,12 @@ export function createLocalServices(options: {
         accountRequestAuthService,
         zcodeAgentService,
         officialMcpCredentialSource,
-        // 第三方 provider 的余量查询：普通 API Key 读 provider 配置，OpenCode 浏览器登录读 Host token。
+        // 第三方 provider 的余量查询：普通 API Key 读 provider 配置，OpenCode / DeepSeek
+        // 浏览器登录读 Host token（DeepSeek 余额接口与推理共用 x-dsh-auth-token）。
         providerSettingsService: providerRuntime.providerSettings,
         resolveOpencodeAccessToken: async () =>
           (await opencodeAccountService.resolveRequestAuth()).apiKey,
+        loadDeepseekAccountBalance: () => deepseekAccountService.getBalance(),
       }),
     )
     .register(ICodingPlanSubscriptionService, codingPlanSubscriptionService)

@@ -586,6 +586,15 @@ export function ProviderDeepseekAccountSection({ providerId }: { providerId: str
   }, [refreshStatus, providerId]);
 
   useEffect(() => {
+    // 余额/资料接口返回 401/40003 时 Host 会清 token 并刷新 Provider View；
+    // 卡片跟随该事件刷新，才能从「已登录」切回登录按钮，而不是停在过期状态。
+    const subscription = providerSettingsService.onDidChange(() => {
+      void refreshStatus();
+    });
+    return () => subscription.dispose();
+  }, [providerSettingsService, refreshStatus]);
+
+  useEffect(() => {
     if (!login) return;
     const pollLogin = providerSettingsService.pollDeepseekLogin;
     if (!pollLogin) return;

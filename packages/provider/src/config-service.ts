@@ -121,7 +121,7 @@ export class ProviderConfigService implements ProviderSource<ProviderConfigSnaps
       personalRevision: personal.revision,
       zcodeBuiltinProviders: zcodeBuiltin.providers,
       zcodeBuiltinProviderTemplates: zcodeBuiltin.providerTemplates ?? ProviderTemplateMap.empty(),
-      personalProviders: personal.providers,
+      personalProviders: normalizeRenamedProviderLabels(personal.providers),
       zcodeBuiltinModelRules: zcodeBuiltin.models,
       personalModels: personal.models,
       personalProviderOrder: personal.providerOrder ?? [],
@@ -814,4 +814,37 @@ function nextPersonalProviderLabel(seed: string, providers: ProviderConfigMap): 
     const candidate = `${base} ${suffix}`;
     if (!labels.has(candidate.toLocaleLowerCase())) return candidate;
   }
+}
+
+/**
+ * 模板默认名变更只迁移“仍等于旧默认名”的个人实例，用户自定义名称保持不动。
+ * DeepSeek Account -> DeepSeek；旧 DeepSeek -> DeepSeek API。
+ */
+function normalizeRenamedProviderLabels(providers: ProviderConfigMap): ProviderConfigMap {
+  const renames: ReadonlyArray<{
+    readonly templateId: string;
+    readonly from: readonly string[];
+    readonly to: string;
+  }> = [
+    {
+      templateId: "deepseek-account",
+      from: ["DeepSeek Account", "DeepSeek 账户"],
+      to: "DeepSeek",
+    },
+    {
+      templateId: "deepseek",
+      from: ["DeepSeek"],
+      to: "DeepSeek API",
+    },
+  ];
+  return new ProviderConfigMap(
+    providers.rules().map((rule) => {
+      const rename = renames.find(
+        (candidate) =>
+          candidate.templateId === rule.templateId &&
+          candidate.from.includes(rule.providerName?.trim() ?? ""),
+      );
+      return rename ? { ...rule, providerName: rename.to } : rule;
+    }),
+  );
 }

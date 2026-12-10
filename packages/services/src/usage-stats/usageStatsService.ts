@@ -13,11 +13,13 @@ import type {
   CodingPlanResetUseResult,
   UsageEntitlementRequest,
   UsageEntitlementSnapshot,
+  UsageProviderMoneyBalance,
   UsageStatsRequest,
   UsageStatsSnapshot,
 } from "@zcode/shared";
 import { isCodingPlanModelProviderId, providerSupportsBalanceQuery } from "@zcode/shared";
 import type { OAuthAccountMaterial } from "#src/oauth/repo/oauthCredentialRepo.js";
+import { DeepseekAccountError } from "#src/model-provider/deepseekAccountService.js";
 import type { IAccountRequestAuthService } from "../model-provider/accountRequestAuthService.js";
 import type { IProviderSettingsService } from "../model-provider/providerFacadeServices.js";
 import type { IZCodeAgentService } from "../zcode-agent/zcodeAgent.js";
@@ -56,6 +58,8 @@ interface UsageStatsServiceDependencies {
   providerSettingsService?: Pick<IProviderSettingsService, "getView">;
   /** OpenCode Go 浏览器登录 Provider 的余量查询使用 Host 的 OAuth access token。 */
   resolveOpencodeAccessToken?: () => Promise<string | null>;
+  /** DeepSeek 账户余额由 Host 的 DeepSeekAccountService 用 x-dsh-auth-token 查询。 */
+  loadDeepseekAccountBalance?: () => Promise<UsageProviderMoneyBalance | null>;
 }
 
 const CODING_PLAN_REGULAR_TPS_CACHE_MS = 5 * 60_000;
@@ -80,7 +84,7 @@ async function resolveProviderBalanceCredentials(
   apiKey: string | null;
   providerName: string | null;
   lookupFailed: boolean;
-  credentialKind: "api-key" | "opencode-account" | null;
+  credentialKind: "api-key" | "opencode-account" | "deepseek-account" | null;
   tokenError?: boolean;
 }> {
   if (!providerSettingsService) {
@@ -124,6 +128,15 @@ async function resolveProviderBalanceCredentials(
       }
     }
     const apiKey = access?.type === "api-key" ? (access.apiKey?.trim() ?? "") || null : null;
+    if (access?.type === "deepseek-account") {
+      // 余额查询由 DeepseekAccountService 读取 Host token；这里只做 Provider 识别。
+      return {
+        apiKey: null,
+        providerName,
+        lookupFailed: false,
+        credentialKind: "deepseek-account",
+      };
+    }
     return {
       apiKey,
       providerName,
@@ -271,6 +284,42 @@ export function createUsageStatsService(
             authenticated: false,
             unavailableReason: credentials.tokenError ? "unavailable" : "not_signed_in",
           });
+        }
+        if (credentials.credentialKind === "deepseek-account") {
+          if (!dependencies.loadDeepseekAccountBalance) {
+            return buildProviderBalanceSnapshot({
+              providerId: preferredProviderId,
+              providerName: credentials.providerName,
+              authenticated: false,
+              unavailableReason: "unavailable",
+            });
+          }
+          try {
+            const balance = await dependencies.loadDeepseekAccountBalance();
+            if (!balance) {
+              return buildProviderBalanceSnapshot({
+                providerId: preferredProviderId,
+                providerName: credentials.providerName,
+                authenticated: true,
+                unavailableReason: "unavailable",
+              });
+            }
+            return buildProviderBalanceSnapshot({
+              providerId: preferredProviderId,
+              providerName: credentials.providerName,
+              authenticated: true,
+              balance,
+            });
+          } catch (error) {
+            const notSignedIn =
+              error instanceof DeepseekAccountError && error.reason === "not-authenticated";
+            return buildProviderBalanceSnapshot({
+              providerId: preferredProviderId,
+              providerName: credentials.providerName,
+              authenticated: false,
+              unavailableReason: notSignedIn ? "not_signed_in" : "unavailable",
+            });
+          }
         }
         return queryProviderBalance({
           apiClient: dependencies.apiClient,

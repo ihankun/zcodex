@@ -8938,7 +8938,7 @@ const zhCN: Record<string, string> = {
   "settings.modelProvider.opencodeLogin.denied": "授权被拒绝。",
   "settings.modelProvider.opencodeLogin.genericError": "OpenCode 登录未完成。",
   "settings.modelProvider.opencodeLogin.invalidResponse": "OpenCode 返回了无效的授权信息。",
-  "settings.modelProvider.providerBalance.unavailable.notSignedIn": "请先登录 OpenCode",
+  "settings.modelProvider.providerBalance.unavailable.notSignedIn": "请先登录",
   "settings.modelProvider.deepseekAccount.browserLogin": "浏览器登录",
   "settings.modelProvider.deepseekAccount.title": "DeepSeek 账户",
   "settings.modelProvider.deepseekAccount.connected": "已登录 · {count} 个模型",

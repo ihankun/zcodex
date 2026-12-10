@@ -2,6 +2,7 @@
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { createServer, type Server, type ServerResponse } from "node:http";
 import { release as osRelease } from "node:os";
+import type { UsageProviderMoneyBalance } from "@zcode/shared";
 import { createServiceLogger } from "#src/logger/serviceLogger.js";
 import type { ICredentialService } from "../credential/credential.js";
 
@@ -10,11 +11,13 @@ const AUTH_INIT_URL = `${PLATFORM_ORIGIN}/auth-api/v0/dsh/auth_init`;
 const AUTH_EXCHANGE_URL = `${PLATFORM_ORIGIN}/auth-api/v0/dsh/auth_exchange`;
 const AUTH_CANCEL_URL = `${PLATFORM_ORIGIN}/auth-api/v0/dsh/auth_cancel`;
 const LOGOUT_URL = `${PLATFORM_ORIGIN}/auth-api/v0/users/logout`;
+const PROFILE_URL = `${PLATFORM_ORIGIN}/auth-api/v0/users/current`;
+const BALANCE_URL = `${PLATFORM_ORIGIN}/api/v0/users/get_user_summary`;
 const ACCOUNT_TOKEN_HEADER = "x-dsh-auth-token";
 const OAUTH_CREDENTIAL_KEY = "deepseek-account:oauth";
 const DEVICE_CREDENTIAL_KEY = "deepseek-account:device-id";
 const REQUEST_TIMEOUT_MS = 30_000;
-const DEFAULT_ATTEMPT_TIMEOUT_MS = 10 * 60_000;
+const STATUS_VALIDATE_TTL_MS = 60_000;
 const log = createServiceLogger("deepseekAccount");
 
 export type DeepseekUnavailableReason = "not-authenticated" | "credential-failed";
@@ -74,6 +77,7 @@ export interface DeepseekAccountService {
   }): Promise<DeepseekLoginBeginResult>;
   pollLogin(): Promise<DeepseekLoginPollResult>;
   getStatus(): Promise<DeepseekAccountStatus>;
+  getBalance(): Promise<UsageProviderMoneyBalance | null>;
   resolveRequestAuth(): Promise<{ readonly headers: Record<string, string> }>;
   cancelLogin(): Promise<void>;
   logout(): Promise<void>;
@@ -133,6 +137,7 @@ export function createDeepseekAccountService(
   const appVersion = options.appVersion?.trim() || "unknown";
   const listeners = new Set<() => void>();
   let pending: PendingLogin | null = null;
+  let lastValidatedAt = 0;
   let disposed = false;
 
   const emitChange = () => {
@@ -210,13 +215,17 @@ export function createDeepseekAccountService(
     "user-agent": "node",
   });
 
-  const requestPlatform = async (
+  const requestPlatformRaw = async (
     url: string,
     method: "GET" | "POST",
     body: Record<string, unknown> | undefined,
     headers: Record<string, string>,
     signal?: AbortSignal,
-  ): Promise<Record<string, unknown>> => {
+  ): Promise<{
+    readonly ok: boolean;
+    readonly status: number;
+    readonly payload: Record<string, unknown>;
+  }> => {
     const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
     const response = await fetchImpl(url, {
       method,
@@ -229,14 +238,28 @@ export function createDeepseekAccountService(
       redirect: "error",
       signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
     });
-    const payload = await readJsonObject(response);
-    if (!response.ok) {
+    return {
+      ok: response.ok,
+      status: response.status,
+      payload: await readJsonObject(response),
+    };
+  };
+
+  const requestPlatform = async (
+    url: string,
+    method: "GET" | "POST",
+    body: Record<string, unknown> | undefined,
+    headers: Record<string, string>,
+    signal?: AbortSignal,
+  ): Promise<Record<string, unknown>> => {
+    const result = await requestPlatformRaw(url, method, body, headers, signal);
+    if (!result.ok) {
       throw new DeepseekAccountError(
         "credential-failed",
-        `DeepSeek Platform request failed (HTTP ${response.status}).`,
+        `DeepSeek Platform request failed (HTTP ${result.status}).`,
       );
     }
-    return payload;
+    return result.payload;
   };
 
   const readBizData = (
@@ -319,6 +342,73 @@ export function createDeepseekAccountService(
     };
   };
 
+  const isUnauthorizedResult = (result: {
+    readonly status: number;
+    readonly payload: Record<string, unknown>;
+  }): boolean => {
+    if (result.status === 401) return true;
+    if (result.payload.code === 40003) return true;
+    const data = isRecord(result.payload.data) ? result.payload.data : null;
+    return data?.biz_code === 40003;
+  };
+
+  const invalidateCredential = async (): Promise<void> => {
+    await options.credentialService.delete(OAUTH_CREDENTIAL_KEY);
+    lastValidatedAt = 0;
+    emitChange();
+  };
+
+  /**
+   * Platform 401/40003 是唯一可信的失效信号；网络/协议失败保留本地登录，
+   * 避免离线或临时故障把用户登出。成功后 60 秒内不再重复校验。
+   */
+  const validateCredential = async (credential: DeepseekCredential): Promise<boolean> => {
+    try {
+      const result = await requestPlatformRaw(PROFILE_URL, "GET", undefined, {
+        ...clientHeaders(credential.locale),
+        [ACCOUNT_TOKEN_HEADER]: credential.token,
+      });
+      lastValidatedAt = now();
+      if (isUnauthorizedResult(result)) {
+        await invalidateCredential();
+        return false;
+      }
+      return true;
+    } catch {
+      lastValidatedAt = now();
+      return true;
+    }
+  };
+
+  const getBalance = async (): Promise<UsageProviderMoneyBalance | null> => {
+    const credential = await loadCredential();
+    if (!credential) {
+      throw new DeepseekAccountError(
+        "not-authenticated",
+        "DeepSeek account is not signed in. Sign in in Model Settings.",
+      );
+    }
+    const result = await requestPlatformRaw(BALANCE_URL, "GET", undefined, {
+      ...clientHeaders(credential.locale),
+      [ACCOUNT_TOKEN_HEADER]: credential.token,
+    });
+    if (isUnauthorizedResult(result)) {
+      await invalidateCredential();
+      throw new DeepseekAccountError(
+        "not-authenticated",
+        "DeepSeek sign-in expired. Sign in again in Model Settings.",
+      );
+    }
+    if (!result.ok) {
+      throw new DeepseekAccountError(
+        "credential-failed",
+        `DeepSeek balance request failed (HTTP ${result.status}).`,
+      );
+    }
+    lastValidatedAt = now();
+    return normalizeDeepseekAccountBalance(readBizData(result.payload, "balance"));
+  };
+
   const closeServer = async (server: Server): Promise<void> => {
     await new Promise<void>((resolve) => {
       server.close(() => resolve());
@@ -385,6 +475,7 @@ export function createDeepseekAccountService(
       });
       current.phase = "success";
       current.userId = user.id;
+      lastValidatedAt = now();
       emitChange();
       log.info(undefined, "DeepSeek account sign-in completed", {
         userId: user.id ?? null,
@@ -605,6 +696,16 @@ export function createDeepseekAccountService(
         unavailableReason: "not-authenticated",
       };
     }
+    if (now() - lastValidatedAt > STATUS_VALIDATE_TTL_MS) {
+      const valid = await validateCredential(credential);
+      if (!valid) {
+        return {
+          connected: false,
+          availability: "unavailable",
+          unavailableReason: "not-authenticated",
+        };
+      }
+    }
     return {
       connected: true,
       availability: "available",
@@ -664,6 +765,7 @@ export function createDeepseekAccountService(
       });
     }
     await options.credentialService.delete(OAUTH_CREDENTIAL_KEY);
+    lastValidatedAt = 0;
     emitChange();
   };
 
@@ -675,6 +777,7 @@ export function createDeepseekAccountService(
     beginLogin,
     pollLogin,
     getStatus,
+    getBalance,
     resolveRequestAuth,
     cancelLogin,
     logout,
@@ -689,6 +792,96 @@ export function createDeepseekAccountService(
       listeners.clear();
     },
   };
+}
+
+interface DeepseekAccountWallet {
+  readonly currency: string;
+  readonly balance: string;
+}
+
+const DECIMAL_PATTERN = /^-?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i;
+
+/** Platform get_user_summary 的 normal/bonus wallets → 现有金额余额模型。 */
+function normalizeDeepseekAccountBalance(
+  data: Record<string, unknown>,
+): UsageProviderMoneyBalance | null {
+  const normal = readWallets(data.normal_wallets);
+  const bonus = readWallets(data.bonus_wallets);
+  const primary = normal[0] ?? bonus[0];
+  if (!primary) return null;
+  const currency = primary.currency;
+  const normalTotal = sumDecimalStrings(
+    normal.filter((wallet) => wallet.currency === currency).map((wallet) => wallet.balance),
+  );
+  const bonusTotal = sumDecimalStrings(
+    bonus.filter((wallet) => wallet.currency === currency).map((wallet) => wallet.balance),
+  );
+  return {
+    currency,
+    total: sumDecimalStrings([normalTotal, bonusTotal]),
+    ...(bonusTotal !== "0" ? { granted: bonusTotal } : {}),
+    ...(normalTotal !== "0" ? { toppedUp: normalTotal } : {}),
+    isAvailable: true,
+  };
+}
+
+function readWallets(value: unknown): DeepseekAccountWallet[] {
+  if (!Array.isArray(value)) return [];
+  const wallets: DeepseekAccountWallet[] = [];
+  for (const entry of value) {
+    if (!isRecord(entry)) continue;
+    const currency = readNonEmptyString(entry.currency);
+    const balance = readNonEmptyString(entry.balance);
+    if (!currency || !balance || !DECIMAL_PATTERN.test(balance)) continue;
+    wallets.push({ currency: currency.toUpperCase(), balance });
+  }
+  return wallets;
+}
+
+interface ParsedDecimal {
+  readonly units: bigint;
+  readonly scale: number;
+}
+
+/** 金额不做浮点求和；按最大小数位转 BigInt 后相加。 */
+function sumDecimalStrings(values: readonly string[]): string {
+  if (values.length === 0) return "0";
+  const parsed = values.map(parseDecimal);
+  const scale = Math.max(...parsed.map((value) => value.scale));
+  const units = parsed.reduce(
+    (total, value) => total + value.units * 10n ** BigInt(scale - value.scale),
+    0n,
+  );
+  return formatDecimalUnits(units, scale);
+}
+
+function parseDecimal(value: string): ParsedDecimal {
+  const match = /^([+-]?)(\d*)(?:\.(\d*))?(?:[eE]([+-]?\d+))?$/.exec(value.trim());
+  if (!match || (!match[2] && !match[3])) {
+    throw new Error("Invalid decimal balance");
+  }
+  const sign = match[1] === "-" ? -1n : 1n;
+  const integer = match[2] ?? "";
+  const fraction = match[3] ?? "";
+  const exponent = Number.parseInt(match[4] ?? "0", 10);
+  let digits = `${integer}${fraction}`.replace(/^0+(?=\d)/, "") || "0";
+  let scale = fraction.length - exponent;
+  if (scale < 0) {
+    digits += "0".repeat(-scale);
+    scale = 0;
+  }
+  return { units: sign * BigInt(digits), scale };
+}
+
+function formatDecimalUnits(units: bigint, scale: number): string {
+  const negative = units < 0n;
+  let digits = (negative ? -units : units).toString();
+  if (scale > 0) {
+    digits = digits.padStart(scale + 1, "0");
+    digits = `${digits.slice(0, -scale)}.${digits.slice(-scale)}`;
+    digits = digits.replace(/0+$/, "").replace(/\.$/, "");
+  }
+  return `${negative ? "-" : ""}${digits || "0"}`;
 }
 
 function readProfile(value: unknown): { id?: string; name?: string } {

@@ -389,7 +389,7 @@ function opencodeMaxOutputMap(apiType: OpencodeWorkspaceModel["api"]["type"]): s
 }
 
 const DEEPSEEK_ACCOUNT_TEMPLATE_ID = "deepseek-account";
-const DEEPSEEK_ACCOUNT_PROVIDER_NAME = "DeepSeek Account";
+const DEEPSEEK_ACCOUNT_PROVIDER_NAME = "DeepSeek";
 
 /**
  * DeepSeek 账户登录编排。token 与 loopback 回调都留在 Host，

@@ -8992,7 +8992,7 @@ const jaJP: Record<string, string> = {
   "settings.modelProvider.opencodeLogin.genericError": "OpenCode sign-in did not complete.",
   "settings.modelProvider.opencodeLogin.invalidResponse":
     "OpenCode returned an invalid authorization response.",
-  "settings.modelProvider.providerBalance.unavailable.notSignedIn": "Sign in to OpenCode first",
+  "settings.modelProvider.providerBalance.unavailable.notSignedIn": "Sign in first",
   "settings.modelProvider.deepseekAccount.browserLogin": "Browser sign-in",
   "settings.modelProvider.deepseekAccount.title": "DeepSeek account",
   "settings.modelProvider.deepseekAccount.connected": "Signed in · {count} models",
