@@ -1,6 +1,6 @@
 # Conversation Session E2E Plan
 
-目标：把 `docs/conversation-session-case-catalog.md` 里的会话区状态枚举落成 WDIO E2E，并把线上桌面端验证与 Docker replay 验证分层。测试必须从用户路径进入：API Key 登录、配置 DeepSeek provider、切换 `deepseek-v4-flash`，再操作会话区。
+目标：把 `docs/conversation-session-case-catalog.md` 里的会话区状态枚举落成 WDIO E2E，并把线上桌面端验证与 Docker replay 验证分层。测试必须从用户路径进入：欢迎页自定义供应商 → 设置页创建 provider 并填写 API Key → 返回工作区切换模型，再操作会话区。
 
 逐条覆盖状态见：[conversation-session-e2e-coverage-matrix.md](./conversation-session-e2e-coverage-matrix.md)。该矩阵只把有明确 setup/action/assert 的条目标记为自动化覆盖，避免把“场景路径经过了某状态”误判为“case 已验证”。
 

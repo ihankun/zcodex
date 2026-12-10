@@ -6,7 +6,7 @@ import {
   TID_LOGIN_TRIGGER,
   TID_LOGIN_MENU_ITEM,
   TID_LOGIN_USE_API_KEY_BUTTON,
-  TID_LOGIN_API_KEY_SKIP_BUTTON,
+  TID_SETTINGS_BACK_BUTTON,
   TID_OAUTH_ERROR,
   TID_OAUTH_LOGIN_BUTTON,
 } from "@zcode/shared/test-ids";
@@ -58,7 +58,8 @@ describe("OAuth 凭据损坏恢复", () => {
       const original = await readFile(credentialsFile, "utf-8");
       try {
         await clickTestIdByDom(TID_LOGIN_USE_API_KEY_BUTTON);
-        await clickTestIdByDom(TID_LOGIN_API_KEY_SKIP_BUTTON);
+        // 自定义供应商入口已改为打开设置页；直接返回工作区等价于旧的“跳过登录”。
+        await clickTestIdByDom(TID_SETTINGS_BACK_BUTTON, { timeout: 30000 });
         await browser.waitUntil(async () =>
           browser.execute(() =>
             Boolean(

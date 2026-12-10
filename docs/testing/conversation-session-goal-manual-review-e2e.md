@@ -43,7 +43,7 @@ manual review case 不应把时间花在重复登录和设置模型上。WDIO `b
 - `model-providers.json` 与 CLI `config.json`：写入 `e2e-upstream/deepseek-v4-flash`。
 - capture 模式下的 `httpProxy`、`httpProxyCaCertPath`：通过设置页代理语义注入 agent 子进程，确保真实 DeepSeek 请求进入抓包代理。
 
-`prepareConversationE2E()` 先尝试直接进入默认工作区；只有预设缺失时才回退到 UI API Key 登录。DeepSeek helper 检测到预设 provider 已可用时，也会跳过设置页，只在工具栏当前模型不一致时做一次 UI 校正。
+`prepareConversationE2E()` 先尝试直接进入默认工作区；只有预设缺失时才回退到 UI 自定义供应商入口，在设置页创建 provider。DeepSeek helper 检测到预设 provider 已可用时，也会跳过设置页，只在工具栏当前模型不一致时做一次 UI 校正。
 
 ## 只读工具调用要求
 

@@ -9,11 +9,11 @@ import {
   TID_CHAT_MODEL_SELECT_ITEM,
   TID_CHAT_MODEL_SELECT_TRIGGER,
   TID_CHAT_THOUGHT_LEVEL_SELECT_TRIGGER,
-  TID_LOGIN_API_KEY_SKIP_BUTTON,
   TID_LOGIN_TRIGGER,
   TID_LOGIN_USE_API_KEY_BUTTON,
   TID_MODEL_PROVIDER_NAV_ITEM,
   TID_OAUTH_LOGIN_BUTTON,
+  TID_SETTINGS_BACK_BUTTON,
   TID_SETTINGS_PAGE,
   TID_SETTINGS_SECTION_NAV,
   TID_SUBAGENT_ROW,
@@ -82,14 +82,14 @@ describe("BigModel 登录后 Subagent runtime catalog 滞后", () => {
       await startBigModelLoginFromSettings();
     } else {
       // 登录页已收敛为 Z.ai 单入口，BigModel 只保留在设置页连接。
-      // 未登录时先通过 API Key 表单的「暂时跳过」进入工作区，再从设置页发起 BigModel 连接。
+      // 未登录时先通过“自定义供应商”进入设置页，再返回工作区并从设置页发起 BigModel 连接。
       await clickTestIdByDom(TID_LOGIN_USE_API_KEY_BUTTON, {
         timeout: 20_000,
-        timeoutMsg: "登录页没有展示 API Key 入口",
+        timeoutMsg: "登录页没有展示自定义供应商入口",
       });
-      await clickTestIdByDom(TID_LOGIN_API_KEY_SKIP_BUTTON, {
-        timeout: 20_000,
-        timeoutMsg: "API Key 表单没有展示暂时跳过入口",
+      await clickTestIdByDom(TID_SETTINGS_BACK_BUTTON, {
+        timeout: 30_000,
+        timeoutMsg: "模型设置页没有返回工作区入口",
       });
       await startBigModelLoginFromSettings();
     }

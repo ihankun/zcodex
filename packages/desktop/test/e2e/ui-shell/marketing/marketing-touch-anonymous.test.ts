@@ -4,7 +4,7 @@ import {
   TID_LOGIN_TRIGGER,
   TID_LOGOUT_BUTTON,
   TID_LOGIN_USE_API_KEY_BUTTON,
-  TID_LOGIN_API_KEY_SKIP_BUTTON,
+  TID_SETTINGS_BACK_BUTTON,
 } from "@zcode/shared/test-ids";
 import {
   clearAppData,
@@ -76,7 +76,7 @@ describe("Marketing Touch anonymous boundaries", () => {
     );
     if (await byId(TID_LOGIN_USE_API_KEY_BUTTON).isExisting()) {
       await byId(TID_LOGIN_USE_API_KEY_BUTTON).click();
-      await byId(TID_LOGIN_API_KEY_SKIP_BUTTON).click();
+      await byId(TID_SETTINGS_BACK_BUTTON).click();
     }
     await waitForDefaultWorkspaceReady();
     await expectAnonymous();

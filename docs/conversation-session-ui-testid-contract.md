@@ -78,23 +78,19 @@ V4 formal E2E 读取的是产品协议 materialization，不复用旧 M3/M4 debu
 
 会话区 E2E 不能假设空项目可直接使用。MVP compact case 的前置链路必须按用户路径完成：
 
-1. 在欢迎页点击 `TID_LOGIN_USE_API_KEY_BUTTON`，进入 API Key 登录。
-2. 使用 `TID_LOGIN_API_KEY_INPUT` 填入测试 API Key，点击 `TID_LOGIN_API_KEY_CONTINUE_BUTTON`。
-3. 进入工作区后，在模型供应商设置中配置 DeepSeek API Key。
-4. 回到会话区后切换到 `deepseek-v4-flash`。
+1. 在欢迎页点击 `TID_LOGIN_USE_API_KEY_BUTTON`（自定义供应商），进入设置 → 模型设置。
+2. 在设置页通过 `TID_MODEL_PROVIDER_ADD_PROVIDER_BUTTON` 与 `TID_MODEL_PROVIDER_TEMPLATE_ITEM` 创建 provider，并填写 API Key。
+3. 点击 `TID_SETTINGS_BACK_BUTTON` 返回工作区，再回到会话区切换到测试模型。
 
 这条前置链路本身也属于产品协议：测试不得通过直接写入登录态来绕过欢迎页，除非该 case 的目标明确是非 UI 层服务验证。
 
-| 建议常量                             | 元素                         | 必需属性                   |
-| ------------------------------------ | ---------------------------- | -------------------------- |
-| `TID_LOGIN_USE_API_KEY_BUTTON`       | 欢迎页 API Key 登录入口      | `disabled`                 |
-| `TID_LOGIN_API_KEY_PROVIDER_TRIGGER` | API Key 登录 provider 选择器 | 当前 provider value        |
-| `TID_LOGIN_API_KEY_PROVIDER_ITEM`    | API Key 登录 provider 选项   | 动态后缀为 provider choice |
-| `TID_LOGIN_API_KEY_INPUT`            | API Key 输入框               | value                      |
-| `TID_LOGIN_API_KEY_CONTINUE_BUTTON`  | API Key 登录继续按钮         | `disabled`                 |
-| `TID_LOGIN_API_KEY_CANCEL_BUTTON`    | API Key 登录取消按钮         | `disabled`                 |
-| `TID_LOGIN_API_KEY_SKIP_BUTTON`      | API Key 登录暂时跳过按钮     | `disabled`                 |
-| `TID_LOGIN_API_KEY_ERROR`            | API Key 登录错误提示         | normalized text            |
+| 建议常量                        | 元素                         | 必需属性   |
+| ------------------------------- | ---------------------------- | ---------- |
+| `TID_LOGIN_USE_API_KEY_BUTTON`  | 欢迎页“自定义供应商”入口     | `disabled` |
+| `TID_MODEL_PROVIDER_ADD_PROVIDER_BUTTON` | 设置页添加供应商入口 | -          |
+| `TID_MODEL_PROVIDER_TEMPLATE_ITEM`       | 设置页供应商模板卡片 | 动态后缀为 templateId |
+| `TID_MODEL_PROVIDER_API_KEY_INPUT`       | 设置页 API Key 输入框 | value      |
+| `TID_SETTINGS_BACK_BUTTON`      | 设置页返回工作区入口         | -          |
 
 模型供应商设置里的 `TID_MODEL_PROVIDER_NAV_ITEM` 必须暴露 `aria-selected` 和 `data-state`。E2E 选择 DeepSeek、GLM 等 provider 时只能读取 `aria-selected="true"` 或 `data-state="selected"`，不能通过 `border-*` / `bg-*` 等 CSS class 判断选中态。
 

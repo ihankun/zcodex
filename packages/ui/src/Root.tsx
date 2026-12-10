@@ -1276,10 +1276,21 @@ function RootInner({
   // 欢迎页的“自定义供应商”不再维护第二套 API Key 表单，直接进入设置页的完整
   // 供应商模板列表（含 OpenCode Go / DeepSeek 登录等非 API Key 入口）。
   const handleOpenModelSettingsFromWelcome = useCallback(() => {
-    setPendingSettingsSectionIntent("modelProvider");
+    const openSettings = () => {
+      setPendingSettingsSectionIntent("modelProvider");
+      tabStoreApi.getState().openSettingsTab();
+    };
     setWelcomeScreenOpenReason(null);
-    tabStoreApi.getState().openSettingsTab();
-  }, [tabStoreApi]);
+    openSettings();
+    if (workspaceShellPath || !allowOpenWorkspace) return;
+    // 首次启动直接进设置时没有 workspace，设置页的“返回工作区”不会渲染；
+    // 后台准备默认 workspace 后再把设置页切回前台，用户配置完能正常返回。
+    void handleEnsureConversationWorkspace()
+      .then(openSettings)
+      .catch((error) => {
+        logger.error("[Root] 自定义供应商入口创建默认 workspace 失败", { error });
+      });
+  }, [allowOpenWorkspace, handleEnsureConversationWorkspace, tabStoreApi, workspaceShellPath]);
   const handleWelcomeScreenComplete = useCallback(
     async (reason: LoginCompleteReason) => {
       await refreshAppSettings();

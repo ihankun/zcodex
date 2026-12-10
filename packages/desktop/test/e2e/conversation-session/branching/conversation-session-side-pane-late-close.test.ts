@@ -4,7 +4,7 @@ import {
   TID_LOGIN_TRIGGER,
   TID_LOGIN_MENU_ITEM,
   TID_LOGIN_USE_API_KEY_BUTTON,
-  TID_LOGIN_API_KEY_SKIP_BUTTON,
+  TID_SETTINGS_BACK_BUTTON,
   TID_SIDE_PANE_TOGGLE,
 } from "@zcode/shared/test-ids";
 import { clearAppData, DEFAULT_WORKSPACE, waitForWorkspaceApp } from "#e2e/helpers/desktop-app";
@@ -35,7 +35,7 @@ async function remountThroughLogin(taskId: string): Promise<void> {
   await $(`[data-testid="${TID_LOGIN_MENU_ITEM}"]`).click();
   await $(`[data-testid="${TID_LOGIN_USE_API_KEY_BUTTON}"]`).waitForDisplayed();
   await $(`[data-testid="${TID_LOGIN_USE_API_KEY_BUTTON}"]`).click();
-  await $(`[data-testid="${TID_LOGIN_API_KEY_SKIP_BUTTON}"]`).click();
+  await $(`[data-testid="${TID_SETTINGS_BACK_BUTTON}"]`).click();
   await waitForWorkspaceApp(DEFAULT_WORKSPACE, 30_000);
   // 登录返回可能恢复另一草稿；显式回到原任务，避免将 scope 隐藏误判为标签丢失。
   await selectV4TaskById(taskId);

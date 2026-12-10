@@ -19,9 +19,9 @@ import {
   TID_CHAT_THOUGHT_LEVEL_SELECT_TRIGGER,
   TID_PROMPT_SUGGESTION_OPTION,
   TID_PROMPT_SUGGESTION_PANEL,
-  TID_LOGIN_API_KEY_CONTINUE_BUTTON,
-  TID_LOGIN_API_KEY_INPUT,
   TID_LOGIN_USE_API_KEY_BUTTON,
+  TID_SETTINGS_BACK_BUTTON,
+  TID_SETTINGS_PAGE,
   TID_TASK_ITEM,
   TID_TASK_NEW_BUTTON,
   TID_V4_AUTODRAIN_TOGGLE,
@@ -64,7 +64,9 @@ import {
   setCurrentElectronRendererContentSize,
   setInputValueByTestIdDom,
   waitForDefaultWorkspaceReady,
+  waitForTestIdByDom,
 } from "./desktop-app.js";
+import { createAndConfigurePersonalProvider } from "./personal-provider-settings.js";
 import {
   ensureUpstreamProviderForE2E,
   selectUpstreamModel,
@@ -297,30 +299,25 @@ async function hasApiKeyLoginButton() {
 }
 
 export async function loginWithApiKey() {
+  // 欢迎页的“自定义供应商”现在直达设置 → 模型设置；用模板创建 Z.ai API
+  // provider 后返回工作区，等价于旧 API Key 表单的登录结果。
   await clickTestIdByDom(TID_LOGIN_USE_API_KEY_BUTTON, {
     timeout: 30000,
-    timeoutMsg: "欢迎页没有出现 API Key 登录入口",
+    timeoutMsg: "欢迎页没有出现自定义供应商入口",
   });
-  await setInputValueByTestIdDom(TID_LOGIN_API_KEY_INPUT, LOGIN_API_KEY, {
-    timeout: 15000,
-    timeoutMsg: "API Key 登录输入框没有出现",
+  await waitForTestIdByDom(TID_SETTINGS_PAGE, {
+    timeout: 30000,
+    timeoutMsg: "自定义供应商入口没有打开模型设置页",
   });
-  await browser.waitUntil(
-    async () =>
-      browser.execute((continueButtonTestId) => {
-        const button = document.querySelector<HTMLElement>(
-          `[data-testid="${continueButtonTestId}"]`,
-        );
-        return button instanceof HTMLButtonElement && !button.disabled;
-      }, TID_LOGIN_API_KEY_CONTINUE_BUTTON),
-    {
-      timeout: 15000,
-      timeoutMsg: "API Key 登录继续按钮没有变为可用",
-    },
-  );
-  await clickTestIdByDom(TID_LOGIN_API_KEY_CONTINUE_BUTTON, {
-    timeout: 15000,
-    timeoutMsg: "API Key 登录继续按钮没有出现或不可点击",
+  await createAndConfigurePersonalProvider({
+    templateId: "zai-api",
+    providerName: "Z.ai Coding Plan",
+    baseURL: "https://api.z.ai/api/anthropic",
+    apiKey: LOGIN_API_KEY,
+  });
+  await clickTestIdByDom(TID_SETTINGS_BACK_BUTTON, {
+    timeout: 30000,
+    timeoutMsg: "模型设置页没有返回工作区入口",
   });
 }
 

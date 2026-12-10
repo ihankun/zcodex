@@ -1,11 +1,8 @@
 import { join } from "node:path";
 import { mkdir, writeFile } from "node:fs/promises";
 import {
-  TID_LOGIN_API_KEY_CANCEL_BUTTON,
-  TID_LOGIN_API_KEY_SKIP_BUTTON,
   TID_LOGIN_MENU_ITEM,
   TID_LOGIN_TRIGGER,
-  TID_LOGIN_USE_API_KEY_BUTTON,
   TID_OAUTH_LOGIN_BUTTON,
 } from "@zcode/shared/test-ids";
 import { clearAppData, clickTestIdByDom, waitForTestIdByDom } from "#e2e/helpers/desktop-app";
@@ -88,58 +85,52 @@ describe("Login page layout", () => {
         await mkdir(artifacts, { recursive: true });
         for (const [width, height] of viewports) {
           await setRendererViewport(width, height);
-          for (const mode of ["login", "api-key"] as const) {
-            if (mode === "api-key") await clickTestIdByDom(TID_LOGIN_USE_API_KEY_BUTTON);
-            await waitForTestIdByDom(
-              mode === "api-key" ? TID_LOGIN_API_KEY_SKIP_BUTTON : TID_OAUTH_LOGIN_BUTTON,
-            );
-            await browser.execute(() =>
-              document
-                .querySelector("main")
-                ?.querySelector("section")
-                ?.scrollIntoView({ block: "start" }),
-            );
-            const metrics = await browser.execute(() => {
-              const card = document.querySelector("main section")!;
-              const footer = document.querySelector("main footer")!;
-              const heading = card.querySelector("header")!;
-              const actions = heading.nextElementSibling!;
-              const bounds = card.getBoundingClientRect();
-              const foot = footer.getBoundingClientRect();
-              return {
-                border: getComputedStyle(card).borderTopWidth,
-                shadow: getComputedStyle(card).boxShadow,
-                gap: actions.getBoundingClientRect().top - heading.getBoundingClientRect().bottom,
-                separation: foot.top - bounds.bottom,
-                cardWithinWidth: bounds.left >= 0 && bounds.right <= innerWidth,
-                controlsWithinWidth: [...card.querySelectorAll("button,input")].every((node) => {
-                  const rect = node.getBoundingClientRect();
-                  return rect.left >= bounds.left && rect.right <= bounds.right;
-                }),
-              };
-            });
-            const name = `${theme}-${locale}-${width}x${height}-${mode}`;
-            await browser.saveScreenshot(join(artifacts, `${name}.png`));
-            await writeFile(join(artifacts, `${name}.json`), JSON.stringify(metrics, null, 2));
-            expect(metrics).toMatchObject({
-              border: "0px",
-              gap: 28,
-              cardWithinWidth: true,
-              controlsWithinWidth: true,
-            });
-            expect(metrics.shadow).not.toBe("none");
-            expect(metrics.separation).toBeGreaterThanOrEqual(24);
-            await browser.execute(() =>
-              document.querySelector("main footer")?.scrollIntoView({ block: "end" }),
-            );
-            expect(
-              await browser.execute(() => {
-                const rect = document.querySelector("main footer")!.getBoundingClientRect();
-                return rect.top >= 0 && rect.bottom <= innerHeight;
+          await waitForTestIdByDom(TID_OAUTH_LOGIN_BUTTON);
+          await browser.execute(() =>
+            document
+              .querySelector("main")
+              ?.querySelector("section")
+              ?.scrollIntoView({ block: "start" }),
+          );
+          const metrics = await browser.execute(() => {
+            const card = document.querySelector("main section")!;
+            const footer = document.querySelector("main footer")!;
+            const heading = card.querySelector("header")!;
+            const actions = heading.nextElementSibling!;
+            const bounds = card.getBoundingClientRect();
+            const foot = footer.getBoundingClientRect();
+            return {
+              border: getComputedStyle(card).borderTopWidth,
+              shadow: getComputedStyle(card).boxShadow,
+              gap: actions.getBoundingClientRect().top - heading.getBoundingClientRect().bottom,
+              separation: foot.top - bounds.bottom,
+              cardWithinWidth: bounds.left >= 0 && bounds.right <= innerWidth,
+              controlsWithinWidth: [...card.querySelectorAll("button,input")].every((node) => {
+                const rect = node.getBoundingClientRect();
+                return rect.left >= bounds.left && rect.right <= bounds.right;
               }),
-            ).toBe(true);
-            if (mode === "api-key") await clickTestIdByDom(TID_LOGIN_API_KEY_CANCEL_BUTTON);
-          }
+            };
+          });
+          const name = `${theme}-${locale}-${width}x${height}-login`;
+          await browser.saveScreenshot(join(artifacts, `${name}.png`));
+          await writeFile(join(artifacts, `${name}.json`), JSON.stringify(metrics, null, 2));
+          expect(metrics).toMatchObject({
+            border: "0px",
+            gap: 28,
+            cardWithinWidth: true,
+            controlsWithinWidth: true,
+          });
+          expect(metrics.shadow).not.toBe("none");
+          expect(metrics.separation).toBeGreaterThanOrEqual(24);
+          await browser.execute(() =>
+            document.querySelector("main footer")?.scrollIntoView({ block: "end" }),
+          );
+          expect(
+            await browser.execute(() => {
+              const rect = document.querySelector("main footer")!.getBoundingClientRect();
+              return rect.top >= 0 && rect.bottom <= innerHeight;
+            }),
+          ).toBe(true);
         }
       });
     }

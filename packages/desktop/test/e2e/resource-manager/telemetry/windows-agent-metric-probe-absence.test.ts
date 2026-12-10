@@ -1,8 +1,8 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
-  TID_LOGIN_API_KEY_SKIP_BUTTON,
   TID_LOGIN_USE_API_KEY_BUTTON,
+  TID_SETTINGS_BACK_BUTTON,
   TID_TASK_ITEM,
   testId,
 } from "@zcode/shared/test-ids";
@@ -40,12 +40,12 @@ windowsDescribe("Windows Agent 指标采集 main process 门禁", () => {
 
     await waitForTestIdByDom(TID_LOGIN_USE_API_KEY_BUTTON, {
       timeout: 30000,
-      timeoutMsg: "空 auth/provider 冷启动后没有展示 API Key 配置入口",
+      timeoutMsg: "空 auth/provider 冷启动后没有展示自定义供应商入口",
     });
     await clickTestIdByDom(TID_LOGIN_USE_API_KEY_BUTTON);
-    await clickTestIdByDom(TID_LOGIN_API_KEY_SKIP_BUTTON, {
-      timeout: 15000,
-      timeoutMsg: "API Key 登录页没有可用的暂时跳过入口",
+    await clickTestIdByDom(TID_SETTINGS_BACK_BUTTON, {
+      timeout: 30000,
+      timeoutMsg: "模型设置页没有返回工作区入口",
     });
     await waitForDefaultWorkspaceReady(30000);
     await waitForSeededHistory();

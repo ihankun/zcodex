@@ -6,7 +6,7 @@ import {
   TID_LOGOUT_BUTTON,
   TID_CONFIRM_DIALOG_CONFIRM,
   TID_LOGIN_USE_API_KEY_BUTTON,
-  TID_LOGIN_API_KEY_SKIP_BUTTON,
+  TID_SETTINGS_BACK_BUTTON,
 } from "@zcode/shared/test-ids";
 import {
   waitForDefaultWorkspaceReady,
@@ -389,7 +389,7 @@ describe("Rewards website embedded integration", () => {
     );
     if (await byId(TID_LOGIN_USE_API_KEY_BUTTON).isExisting()) {
       await byId(TID_LOGIN_USE_API_KEY_BUTTON).click();
-      await byId(TID_LOGIN_API_KEY_SKIP_BUTTON).click();
+      await byId(TID_SETTINGS_BACK_BUTTON).click();
     }
     await waitForDefaultWorkspaceReady();
     await assertAppReportHeaders(false);
@@ -441,7 +441,7 @@ describe("Rewards website embedded integration", () => {
         .every((request) => !request.headers.authenticated),
     ).toBe(true);
     await byId(TID_LOGIN_USE_API_KEY_BUTTON).click();
-    await byId(TID_LOGIN_API_KEY_SKIP_BUTTON).click();
+    await byId(TID_SETTINGS_BACK_BUTTON).click();
     await waitForDefaultWorkspaceReady();
     expect(await byId("rewards-webview").isExisting()).toBe(false);
   });

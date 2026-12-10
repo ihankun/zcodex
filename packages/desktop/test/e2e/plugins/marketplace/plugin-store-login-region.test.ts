@@ -1,8 +1,8 @@
 import { cp, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import {
-  TID_LOGIN_API_KEY_SKIP_BUTTON,
   TID_LOGIN_USE_API_KEY_BUTTON,
+  TID_SETTINGS_BACK_BUTTON,
   TID_TASK_SETTINGS_BUTTON,
 } from "@zcode/shared/test-ids";
 import {
@@ -110,7 +110,7 @@ async function relaunchWithLogin(provider: LoginProvider): Promise<void> {
     );
     if (await $(sel(TID_LOGIN_USE_API_KEY_BUTTON)).isExisting()) {
       await $(sel(TID_LOGIN_USE_API_KEY_BUTTON)).click();
-      await $(sel(TID_LOGIN_API_KEY_SKIP_BUTTON)).click();
+      await $(sel(TID_SETTINGS_BACK_BUTTON)).click();
     }
   }
   await skipOccupationOnboardingIfPresent();

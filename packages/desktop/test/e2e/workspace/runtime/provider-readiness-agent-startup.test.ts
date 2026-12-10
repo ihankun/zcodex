@@ -7,7 +7,6 @@ import {
   TID_MODEL_PROVIDER_ADD_PROVIDER_BUTTON,
   TID_MODEL_PROVIDER_TEMPLATE_ITEM,
   TID_MODEL_PROVIDER_NAV_ITEM,
-  TID_LOGIN_API_KEY_SKIP_BUTTON,
   TID_LOGIN_USE_API_KEY_BUTTON,
   TID_SETTINGS_SECTION_NAV,
   TID_SETTINGS_BACK_BUTTON,
@@ -60,12 +59,13 @@ describe("Provider/model readiness 只门禁模型执行", () => {
 
     await waitForTestIdByDom(TID_LOGIN_USE_API_KEY_BUTTON, {
       timeout: 30000,
-      timeoutMsg: "空 auth/provider 冷启动后没有展示 API Key 配置入口",
+      timeoutMsg: "空 auth/provider 冷启动后没有展示自定义供应商入口",
     });
     await clickTestIdByDom(TID_LOGIN_USE_API_KEY_BUTTON);
-    await clickTestIdByDom(TID_LOGIN_API_KEY_SKIP_BUTTON, {
-      timeout: 15000,
-      timeoutMsg: "API Key 登录页没有可用的暂时跳过入口",
+    // 入口改为设置页后，用“返回工作区”跳过供应商配置；本用例只验证空配置启动。
+    await clickTestIdByDom(TID_SETTINGS_BACK_BUTTON, {
+      timeout: 30000,
+      timeoutMsg: "模型设置页没有返回工作区入口",
     });
     await waitForDefaultWorkspaceReady(30000);
     await waitForModelConfigMissingBanner();
