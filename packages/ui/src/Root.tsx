@@ -1273,6 +1273,13 @@ function RootInner({
   const handleOpenLoginEntry = useCallback(() => {
     setWelcomeScreenOpenReason("manual-login");
   }, []);
+  // 欢迎页的“自定义供应商”不再维护第二套 API Key 表单，直接进入设置页的完整
+  // 供应商模板列表（含 OpenCode Go / DeepSeek 登录等非 API Key 入口）。
+  const handleOpenModelSettingsFromWelcome = useCallback(() => {
+    setPendingSettingsSectionIntent("modelProvider");
+    setWelcomeScreenOpenReason(null);
+    tabStoreApi.getState().openSettingsTab();
+  }, [tabStoreApi]);
   const handleWelcomeScreenComplete = useCallback(
     async (reason: LoginCompleteReason) => {
       await refreshAppSettings();
@@ -1556,7 +1563,10 @@ function RootInner({
         {requestSecurityBridgeNode}
         {remoteConnectionDialog}
         {directoryBrowserDialog}
-        <WelcomeScreen onComplete={handleWelcomeScreenComplete} />
+        <WelcomeScreen
+          onComplete={handleWelcomeScreenComplete}
+          onOpenModelSettings={handleOpenModelSettingsFromWelcome}
+        />
       </RootShell>
     );
   }

@@ -1611,7 +1611,7 @@ const jaJP: Record<string, string> = {
   "login.expired.description": "アカウントの安全のため、もう一度サインインしてください。",
   "login.expired.action": "再度サインイン",
   "login.expired.restart": "確認して再起動",
-  "login.useApiKey": "API Key を使用",
+  "login.useApiKey": "カスタムプロバイダー",
   "login.apiKey.title": "API Key",
   "login.apiKey.placeholder": "API Key を入力",
   "login.apiKey.providerLabel": "API Key のプロバイダー",

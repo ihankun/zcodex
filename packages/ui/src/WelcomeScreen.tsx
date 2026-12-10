@@ -1,8 +1,8 @@
 /* oxlint-disable eslint(max-lines) */
 /**
- * WelcomeScreen —— OAuth / API Key 登录入口
+ * WelcomeScreen —— OAuth 登录入口
  *
- * 通过 useOAuth hook 驱动 OAuth 流程。
+ * 通过 useOAuth hook 驱动 OAuth 流程；非 OAuth 供应商统一跳转设置页配置。
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { LoaderCircle, TriangleAlertIcon } from "lucide-react";
@@ -26,7 +26,6 @@ import { ZCodeAboutLogo } from "@/components/ui/ZCodeAboutLogo.js";
 import { useOAuth } from "./hooks/useOAuth.js";
 import { usePlatform } from "./hooks/usePlatform.js";
 import { useZCodeIntl } from "./i18n/IntlProvider.js";
-import { LoginApiKeyForm } from "./login/LoginApiKeyForm.js";
 import { ThemeHeroVisual } from "./openWorkspacePageThemeHero.js";
 import { useZCodeStore } from "./store/StoreProvider.js";
 import { DesktopOverlayWindowControls } from "@/DesktopOverlayWindowControls.js";
@@ -134,9 +133,11 @@ const LOGIN_PRIVACY_URL = "https://zcode.z.ai/privacy";
 
 interface WelcomeScreenProps {
   onComplete: (reason: LoginCompleteReason) => void | Promise<void>;
+  /** 自定义供应商入口：关闭欢迎页并直达设置 → 模型设置。 */
+  onOpenModelSettings: () => void;
 }
 
-export type LoginCompleteReason = "oauth" | "apiKey" | "skip";
+export type LoginCompleteReason = "oauth";
 
 /** 登录页区域展示态；真实区域路由等 Z.ai 国内一方登录 provider 就绪后再接入。 */
 export type SingleLoginRegion = "domestic" | "global";
@@ -159,7 +160,7 @@ export function resolveLoginRegionForSystemLanguage(
     : "domestic";
 }
 
-export function WelcomeScreen({ onComplete }: WelcomeScreenProps) {
+export function WelcomeScreen({ onComplete, onOpenModelSettings }: WelcomeScreenProps) {
   const { intl } = useZCodeIntl();
   const platform = usePlatform();
   return (
@@ -172,7 +173,7 @@ export function WelcomeScreen({ onComplete }: WelcomeScreenProps) {
       <div className="relative z-10 flex h-dvh flex-col items-center overflow-y-auto px-4 pb-6 pt-14 sm:px-6">
         <div className="flex w-full flex-1 shrink-0 items-center justify-center py-6">
           <section className="flex w-full max-w-sm shrink-0 flex-col gap-7 rounded-2xl bg-background p-8 text-ui-base/relaxed shadow-md sm:p-10">
-            <LoginPanel active onComplete={onComplete} />
+            <LoginPanel active onComplete={onComplete} onOpenModelSettings={onOpenModelSettings} />
           </section>
         </div>
         <footer className="pointer-events-none flex shrink-0 flex-col items-center gap-2 text-center text-ui-xs text-foreground-subtle">
@@ -208,6 +209,7 @@ export function WelcomeScreen({ onComplete }: WelcomeScreenProps) {
 interface LoginPanelProps {
   active: boolean;
   onComplete: (reason: LoginCompleteReason) => void | Promise<void>;
+  onOpenModelSettings: () => void;
 }
 
 interface ActiveLoginEntryAttempt {
@@ -229,7 +231,7 @@ export function shouldCompleteLoginFromExistingUser(params: {
   return params.hasUser && !params.attempt;
 }
 
-export function LoginPanel({ active, onComplete }: LoginPanelProps) {
+export function LoginPanel({ active, onComplete, onOpenModelSettings }: LoginPanelProps) {
   const { intl } = useZCodeIntl();
   const platform = usePlatform();
   const {
@@ -252,7 +254,6 @@ export function LoginPanel({ active, onComplete }: LoginPanelProps) {
   const loginEntryRequest = useZCodeStore((s) => s.loginEntryRequest);
   const clearLoginEntryRequest = useZCodeStore((s) => s.clearLoginEntryRequest);
   const markLoginEntryAttemptStatus = useZCodeStore((s) => s.markLoginEntryAttemptStatus);
-  const [loginMode, setLoginMode] = useState<"providers" | "apiKey">("providers");
   // 先用 navigator.language 同步给出初值，再用宿主读到的系统首选语言校正（macOS 上前者可能不准）。
   const [loginRegion, setLoginRegion] = useState<SingleLoginRegion>(() =>
     resolveLoginRegionForSystemLanguage(readNavigatorLanguage()),
@@ -448,10 +449,6 @@ export function LoginPanel({ active, onComplete }: LoginPanelProps) {
     status,
   ]);
 
-  const resetApiKeyForm = useCallback(() => {
-    setLoginMode("providers");
-  }, []);
-
   const handleCopyLoginLink = useCallback(async () => {
     if (!authorizeUrl || typeof navigator === "undefined" || !navigator.clipboard?.writeText) {
       toast(intl.formatMessage({ id: "login.oauth.copyLinkFailed" }));
@@ -484,7 +481,6 @@ export function LoginPanel({ active, onComplete }: LoginPanelProps) {
     reset();
     setOAuthError(null);
     clearLoginEntryRequest();
-    resetApiKeyForm();
   }, [
     active,
     cancel,
@@ -492,7 +488,6 @@ export function LoginPanel({ active, onComplete }: LoginPanelProps) {
     finishActiveLoginEntryAttempt,
     pendingProvider,
     reset,
-    resetApiKeyForm,
     setOAuthError,
     status,
   ]);
@@ -513,7 +508,7 @@ export function LoginPanel({ active, onComplete }: LoginPanelProps) {
         {/* Bugfix: Root 层写入 oauthError（轮询/回调失败）后 effect 会把 useOAuth reset 回 idle，
             若只判断 status==="idle" 会让失败块和渠道按钮列表同屏、状态纠缠。
             失败期间统一由下方失败块接管（重新登录/取消），渠道列表等错误清掉后再回来。 */}
-        {status === "idle" && !oauthError && loginMode === "providers" && (
+        {status === "idle" && !oauthError && (
           <div className="space-y-4">
             {loadingProviders ? (
               <div className="flex items-center justify-center gap-2 rounded-xl border border-border bg-surface px-4 py-6 text-ui-base text-foreground-subtle">
@@ -551,14 +546,13 @@ export function LoginPanel({ active, onComplete }: LoginPanelProps) {
                     {intl.formatMessage({ id: "login.singleLogin.browserButton" })}
                   </span>
                 </Button>
+                {/* 复用 login.useApiKey key 保持 locale 兼容；文案已是“自定义供应商”。 */}
                 <Button
                   variant="outline"
                   className="mt-2.5 h-10 w-full rounded-lg text-ui-base font-medium"
                   size="lg"
                   data-testid={TID_LOGIN_USE_API_KEY_BUTTON}
-                  onClick={() => {
-                    setLoginMode("apiKey");
-                  }}
+                  onClick={onOpenModelSettings}
                 >
                   {intl.formatMessage({ id: "login.useApiKey" })}
                 </Button>
@@ -587,20 +581,6 @@ export function LoginPanel({ active, onComplete }: LoginPanelProps) {
             ) : null}
           </div>
         )}
-
-        {status === "idle" && loginMode === "apiKey" ? (
-          <LoginApiKeyForm
-            onCancel={() => setLoginMode("providers")}
-            onSaved={() => {
-              resetApiKeyForm();
-              return onComplete("apiKey");
-            }}
-            onSkipped={() => {
-              resetApiKeyForm();
-              return onComplete("skip");
-            }}
-          />
-        ) : null}
 
         {status === "waiting" && (
           <div className="flex flex-col">

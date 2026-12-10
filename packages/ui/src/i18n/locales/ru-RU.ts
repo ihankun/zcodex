@@ -1589,7 +1589,7 @@ const ruRU: Record<string, string> = {
   "login.expired.description": "Для безопасности аккаунта войдите снова.",
   "login.expired.action": "Войти снова",
   "login.expired.restart": "Подтвердить и перезапустить",
-  "login.useApiKey": "Использовать API Key",
+  "login.useApiKey": "Свой провайдер",
   "login.apiKey.title": "API Key",
   "login.apiKey.placeholder": "Введите API Key",
   "login.apiKey.providerLabel": "Провайдер API Key",

@@ -2064,7 +2064,7 @@ const enUS: Record<string, string> = {
   "login.expired.description": "To keep your account secure, please sign in again.",
   "login.expired.action": "Sign in again",
   "login.expired.restart": "Confirm and restart",
-  "login.useApiKey": "Use API key",
+  "login.useApiKey": "Custom provider",
   "login.apiKey.title": "API Key",
   "login.apiKey.placeholder": "Enter API key",
   "login.apiKey.providerLabel": "API key provider",

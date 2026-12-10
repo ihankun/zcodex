@@ -1958,7 +1958,7 @@ const hiIN: Record<string, string> = {
   "login.expired.description": "अपना खाता सुरक्षित रखने के लिए दोबारा लॉगिन करें।",
   "login.expired.action": "दोबारा लॉगिन करें",
   "login.expired.restart": "पुष्टि करें और रीस्टार्ट करें",
-  "login.useApiKey": "API कुंजी इस्तेमाल करें",
+  "login.useApiKey": "कस्टम प्रदाता",
   "login.apiKey.title": "API कुंजी",
   "login.apiKey.placeholder": "API कुंजी दर्ज करें",
   "login.apiKey.providerLabel": "API कुंजी प्रोवाइडर",

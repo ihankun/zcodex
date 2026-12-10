@@ -2056,7 +2056,7 @@ const ptBR: Record<string, string> = {
   "login.expired.description": "Para manter sua conta segura, entre novamente.",
   "login.expired.action": "Entrar novamente",
   "login.expired.restart": "Confirmar e reiniciar",
-  "login.useApiKey": "Usar chave de API",
+  "login.useApiKey": "Provedor personalizado",
   "login.apiKey.title": "Chave de API",
   "login.apiKey.placeholder": "Insira a chave de API",
   "login.apiKey.providerLabel": "Provedor da chave de API",

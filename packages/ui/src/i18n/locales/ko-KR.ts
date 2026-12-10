@@ -1556,7 +1556,7 @@ const koKR: Record<string, string> = {
   "login.expired.description": "계정을 안전하게 보호하기 위해 다시 로그인하세요.",
   "login.expired.action": "다시 로그인",
   "login.expired.restart": "확인 후 다시 시작",
-  "login.useApiKey": "API Key 사용",
+  "login.useApiKey": "사용자 지정 공급자",
   "login.apiKey.title": "API Key",
   "login.apiKey.placeholder": "API Key 입력",
   "login.apiKey.providerLabel": "API Key 공급자",

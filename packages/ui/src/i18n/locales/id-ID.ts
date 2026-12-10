@@ -2027,7 +2027,7 @@ const idID: Record<string, string> = {
   "login.expired.description": "Untuk menjaga keamanan akun Anda, silakan masuk lagi.",
   "login.expired.action": "Masuk lagi",
   "login.expired.restart": "Konfirmasi dan mulai ulang",
-  "login.useApiKey": "Gunakan kunci API",
+  "login.useApiKey": "Penyedia kustom",
   "login.apiKey.title": "Kunci API",
   "login.apiKey.placeholder": "Masukkan kunci API",
   "login.apiKey.providerLabel": "Penyedia kunci API",

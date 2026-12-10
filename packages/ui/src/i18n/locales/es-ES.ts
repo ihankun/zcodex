@@ -2076,7 +2076,7 @@ const esES: Record<string, string> = {
   "login.expired.description": "Para mantener tu cuenta segura, vuelve a iniciar sesión.",
   "login.expired.action": "Volver a iniciar sesión",
   "login.expired.restart": "Confirmar y reiniciar",
-  "login.useApiKey": "Usar clave de API",
+  "login.useApiKey": "Proveedor personalizado",
   "login.apiKey.title": "Clave de API",
   "login.apiKey.placeholder": "Introduce la clave de API",
   "login.apiKey.providerLabel": "Proveedor de la clave de API",

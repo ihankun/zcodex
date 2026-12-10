@@ -2,10 +2,10 @@
 
 ## 背景
 
-WelcomeScreen 同时承载账号 OAuth 登录和 API Key 配置入口。两类入口的用户意图不同：
+WelcomeScreen 承载账号 OAuth 登录；非 OAuth 供应商统一通过“自定义供应商”进入设置页配置。两类入口的用户意图不同：
 
 - OAuth 登录表示用户希望使用账号套餐权益。
-- API Key 入口表示用户希望配置同品牌的 API Key。
+- 自定义供应商表示用户要在完整供应商模板列表里选择 API Key、浏览器登录或其他接入方式。
 
 连接方式会写入 family mode / selected key，并影响输入框模型菜单展示同 family 下哪一组模型，因此初始化只能发生在明确入口意图下。
 
@@ -62,11 +62,15 @@ WelcomeScreen 不等待套餐查询完成，仍保持现有进入应用节奏。
 
 OAuth 回调成功后还必须在 Root 后台尽力刷新当前账号的连接方式设置。回调链路完成 provider key 刷新后，应读取最新 provider、个人 Coding/Start entitlement 和 BigModel Team pricing，并按同一优先级写入 `modelProviderFamilyModes[family]` 与 `modelProviderFamilySelectedKeys[family]`。该后台写入失败不能回滚登录态，但要记录日志；设置页只读取写入后的历史 selected key，不再消费 initial selection intent 做二次覆盖。
 
-### API Key 入口
+### 自定义供应商入口
 
-当用户通过 WelcomeScreen 的 API Key 入口选择 Z.ai 或 BigModel 后，Model Provider 设置页选中同 family 的 side 导航入口，并在右侧连接方式中直接选中 API Key，不受体验套餐、个人套餐或团队套餐权益影响。
+WelcomeScreen 的“自定义供应商”不维护第二套 API Key 表单，也不写入 family mode 或 selected key：
 
-API Key 登录只要求写入 `modelProviderFamilyModes[family] = "apiKey"`；输入框和设置页看到 API Key mode 后直接按同 family 的 API Key 入口展示，不需要依赖 OAuth selected key。
+1. 关闭 WelcomeScreen；
+2. 打开 Settings → Model Provider；
+3. 由用户在完整模板列表中选择 Z.ai / BigModel / DeepSeek / OpenCode Go / 自定义供应商等入口。
+
+这样非 OAuth 供应商（包括浏览器登录型 Provider）都复用设置页同一套创建、API Key 与登录流程，避免 WelcomeScreen 的下拉框只覆盖部分供应商。
 
 ## 边界
 

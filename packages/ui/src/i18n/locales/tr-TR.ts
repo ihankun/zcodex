@@ -2052,7 +2052,7 @@ const trTR: Record<string, string> = {
   "login.expired.description": "Hesabınızı güvende tutmak için yeniden oturum açın.",
   "login.expired.action": "Yeniden oturum aç",
   "login.expired.restart": "Onayla ve yeniden başlat",
-  "login.useApiKey": "API anahtarı kullan",
+  "login.useApiKey": "Özel sağlayıcı",
   "login.apiKey.title": "API anahtarı",
   "login.apiKey.placeholder": "API anahtarını girin",
   "login.apiKey.providerLabel": "API anahtarı sağlayıcısı",
