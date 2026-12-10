@@ -724,6 +724,17 @@ export function createDeepseekAccountService(
         "DeepSeek account is not signed in. Sign in in Model Settings.",
       );
     }
+    // 推理前最多每 60 秒校验一次 Profile：token 被吊销时本轮直接失败并提示重新登录，
+    // 而不是把过期 token 发给推理接口换回一个裸 401。网络失败仍保留本地登录。
+    if (now() - lastValidatedAt > STATUS_VALIDATE_TTL_MS) {
+      const valid = await validateCredential(credential);
+      if (!valid) {
+        throw new DeepseekAccountError(
+          "not-authenticated",
+          "DeepSeek sign-in expired. Sign in again in Model Settings.",
+        );
+      }
+    }
     return { headers: { [ACCOUNT_TOKEN_HEADER]: credential.token } };
   };
 

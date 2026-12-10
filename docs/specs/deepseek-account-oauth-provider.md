@@ -79,6 +79,7 @@ header:  x-dsh-auth-token: <account token>
   - 不发送 `Authorization: Bearer`；
   - 保留请求期注入的 `x-dsh-auth-token`。
 - 认证失败（HTTP 401 / 业务码 40003）由 Host 清理本地 token，并提示用户重新登录；网络或临时协议失败不清理，避免离线误登出。
+- 每轮推理前若距上次校验超过 60 秒，Host 先用 Profile 接口校验 token；失效时本轮直接失败并返回“请重新登录”，不把过期 token 发给推理接口。
 
 ## 余额查询
 
