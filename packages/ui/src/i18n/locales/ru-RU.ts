@@ -4350,6 +4350,7 @@ const ruRU: Record<string, string> = {
   "settings.modelProvider.templateGroup.zhipu": "Zhipu",
   "settings.modelProvider.templateGroup.other": "Другие",
   "settings.modelProvider.templatePickerBack": "Назад к сведениям о провайдере",
+  "settings.modelProvider.templateVendorBack": "Назад к списку провайдеров",
   "settings.modelProvider.addProviderModelReminder":
     "Добавьте хотя бы одну модель, прежде чем добавлять провайдера.",
   "settings.modelProvider.baseUrl": "Base URL",

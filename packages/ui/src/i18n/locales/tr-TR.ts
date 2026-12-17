@@ -4795,6 +4795,7 @@ const trTR: Record<string, string> = {
   "settings.modelProvider.templateGroup.zhipu": "Zhipu",
   "settings.modelProvider.templateGroup.other": "Diğer",
   "settings.modelProvider.templatePickerBack": "Sağlayıcı ayrıntılarına dön",
+  "settings.modelProvider.templateVendorBack": "Sağlayıcı listesine dön",
   "settings.modelProvider.addProviderModelReminder":
     "Sağlayıcıyı eklemeden önce en az bir model ekleyin.",
   "settings.modelProvider.baseUrl": "Temel URL",

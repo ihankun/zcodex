@@ -19,6 +19,44 @@ import {
   waitForTestIdByDom,
 } from "./desktop-app.js";
 
+export async function selectProviderTemplate(
+  templateId: string,
+  {
+    timeout = 15_000,
+    timeoutMsg = `Provider Template 选择页没有出现 ${templateId}`,
+  }: { timeout?: number; timeoutMsg?: string } = {},
+) {
+  // 多模板供应商默认只展示供应商卡片，点击后才渲染具体模板；单模板与智谱专区仍直接展示模板。
+  await browser.waitUntil(
+    async () =>
+      browser.execute((id) => {
+        const direct = Array.from(document.querySelectorAll<HTMLElement>("[data-testid]")).find(
+          (item) => item.dataset.testid === `model-provider-template-item-${id}`,
+        );
+        if (direct) {
+          return true;
+        }
+        const vendor = Array.from(
+          document.querySelectorAll<HTMLElement>("[data-provider-template-vendor-template-ids]"),
+        ).find((item) =>
+          (item.getAttribute("data-provider-template-vendor-template-ids") ?? "")
+            .split(/\s+/)
+            .includes(id),
+        );
+        if (!vendor) {
+          return false;
+        }
+        vendor.click();
+        return false;
+      }, templateId),
+    { timeout, timeoutMsg },
+  );
+  await clickTestIdByDom(testId(TID_MODEL_PROVIDER_TEMPLATE_ITEM, templateId), {
+    timeout,
+    timeoutMsg,
+  });
+}
+
 export async function createAndConfigurePersonalProvider({
   apiFormat,
   apiKey,
@@ -44,12 +82,14 @@ export async function createAndConfigurePersonalProvider({
       : "设置页没有出现添加自定义模型供应商入口",
   };
   await clickTestIdByDom(TID_MODEL_PROVIDER_ADD_PROVIDER_BUTTON, addProviderClickOptions);
-  await clickTestIdByDom(testId(TID_MODEL_PROVIDER_TEMPLATE_ITEM, templateId ?? "custom"), {
-    timeout: 15_000,
-    timeoutMsg: templateId
-      ? `Provider Template 选择页没有出现 ${templateId}`
-      : "Provider Template 选择页没有出现自定义供应商入口",
-  });
+  if (templateId) {
+    await selectProviderTemplate(templateId);
+  } else {
+    await clickTestIdByDom(testId(TID_MODEL_PROVIDER_TEMPLATE_ITEM, "custom"), {
+      timeout: 15_000,
+      timeoutMsg: "Provider Template 选择页没有出现自定义供应商入口",
+    });
+  }
   if (templateId) {
     let createdProviderId: string | undefined;
     await browser.waitUntil(

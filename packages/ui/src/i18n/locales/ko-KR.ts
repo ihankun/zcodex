@@ -4263,6 +4263,7 @@ const koKR: Record<string, string> = {
   "settings.modelProvider.templateGroup.zhipu": "Zhipu",
   "settings.modelProvider.templateGroup.other": "기타",
   "settings.modelProvider.templatePickerBack": "공급자 세부 정보로 돌아가기",
+  "settings.modelProvider.templateVendorBack": "공급자 목록으로 돌아가기",
   "settings.modelProvider.addProviderModelReminder":
     "공급자를 추가하기 전에 모델을 하나 이상 추가하세요.",
   "settings.modelProvider.baseUrl": "Base URL",

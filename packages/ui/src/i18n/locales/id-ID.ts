@@ -4778,6 +4778,7 @@ const idID: Record<string, string> = {
   "settings.modelProvider.templateGroup.zhipu": "Zhipu",
   "settings.modelProvider.templateGroup.other": "Lainnya",
   "settings.modelProvider.templatePickerBack": "Kembali ke detail penyedia",
+  "settings.modelProvider.templateVendorBack": "Kembali ke daftar penyedia",
   "settings.modelProvider.addProviderModelReminder":
     "Tambahkan setidaknya satu model sebelum menambahkan penyedia.",
   "settings.modelProvider.baseUrl": "URL dasar",

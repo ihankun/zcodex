@@ -357,21 +357,18 @@ for (const [width, locale, theme] of [
     });
     try {
       await page.goto(`${origin}fixture?${new URLSearchParams({ locale, theme })}`);
-      const group = page.locator('[data-provider-template-group="zhipu"]');
-      await group.waitFor();
-      assert.equal(await group.locator("button").count(), 4);
-      assert.deepEqual(
-        await group.locator("button").evaluateAll((nodes) => nodes.map((n) => n.dataset.testid)),
-        ["bigmodel-api", "zai-api", "bigmodel-standard-api", "zai-standard-api"].map(
-          (id) => "model-provider-template-item-" + id,
-        ),
-      );
+      const picker = page.getByTestId("model-provider-template-picker");
+      await picker.waitFor();
+      assert.equal(await picker.locator("[data-provider-template-group]").count(), 0);
+      await picker.getByTestId("model-provider-template-vendor-item-zai").waitFor();
+      await picker.getByTestId("model-provider-template-vendor-item-bigmodel").waitFor();
       assert.equal(
         await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
         true,
       );
       await page.screenshot({ path: join(artifacts, `templates-${width}.png`) });
-      await group.locator("button").first().click();
+      await picker.getByTestId("model-provider-template-vendor-item-bigmodel").click();
+      await page.getByTestId("model-provider-template-item-bigmodel-api").click();
       const toggle = page.getByTestId("model-provider-enabled-switch");
       await toggle.waitFor();
       assert.equal(await toggle.getAttribute("aria-checked"), "true");
@@ -422,7 +419,7 @@ for (const [width, locale, theme] of [
       const during = await nav.boundingBox();
       assert.ok(Math.abs(during.x - before.x) < 2, "horizontal drag must remain inside sidebar");
       await page.mouse.up();
-      await page.getByTestId("model-provider-model-delete-button-2").click();
+      await page.getByTestId("model-provider-model-delete-button-3").click();
       await page.getByRole("alert").waitFor();
       assert.match(
         await page.getByRole("alert").innerText(),
@@ -432,7 +429,7 @@ for (const [width, locale, theme] of [
         .getByRole("button", { name: locale === "zh-CN" ? "重试" : "Retry", exact: true })
         .click();
       await page.waitForFunction(
-        () => !document.querySelector('[data-testid="model-provider-model-delete-button-2"]'),
+        () => !document.querySelector('[data-testid="model-provider-model-delete-button-3"]'),
       );
       assert.match(
         await page.locator('[data-provider-detail-feedback-state="success"]').last().innerText(),

@@ -30,6 +30,12 @@ export function registerProviderPresentationCases(getEnvironment) {
           ],
         ]) {
           await page.goto(`${origin}fixture?${new URLSearchParams({ locale, theme })}`);
+          // 多模板供应商默认折叠为一张供应商卡片，进入接入方式子页后才展示具体模板。
+          const vendor = page.getByTestId("model-provider-template-vendor-item-xiaomi-mimo");
+          await vendor.waitFor();
+          assert.equal((await vendor.innerText()).trim(), "Xiaomi MiMo");
+          assert.equal(await page.getByTestId(`model-provider-template-item-${id}`).count(), 0);
+          await vendor.click();
           const card = page.getByTestId(`model-provider-template-item-${id}`);
           await card.waitFor();
           assert.equal((await card.innerText()).trim(), label);
@@ -59,6 +65,115 @@ export function registerProviderPresentationCases(getEnvironment) {
           { action: "create", payload: "xiaomi-mimo" },
           { action: "create", payload: "xiaomi-mimo-token-plan" },
         ]);
+        assert.deepEqual(errors, []);
+      } finally {
+        await page.close();
+      }
+    });
+    test(`vendor grouping ${width}/${locale}`, async () => {
+      const { browser, origin, artifacts } = getEnvironment();
+      const page = await browser.newPage({ viewport: { width, height: 1000 } });
+      const errors = [];
+      page.on("pageerror", (error) => errors.push(String(error)));
+      try {
+        await page.goto(`${origin}fixture?${new URLSearchParams({ locale, theme })}`);
+        const picker = page.getByTestId("model-provider-template-picker");
+        await picker.waitFor();
+        assert.equal(await picker.locator("[data-provider-template-group]").count(), 0);
+        const vendorList = picker.locator("[data-provider-template-vendor-list]");
+        await vendorList.waitFor();
+        const labels = await vendorList
+          .locator("button")
+          .evaluateAll((nodes) =>
+            nodes.slice(1).map((node) => node.innerText.trim().split("\n")[0]),
+          );
+        const cjkStart = /^[\u3400-\u9fff]/u;
+        const firstChineseIndex = labels.findIndex((label) => cjkStart.test(label));
+        if (firstChineseIndex !== -1) {
+          assert.ok(firstChineseIndex > 0, "英文供应商应排在中文供应商前面");
+        }
+        const englishLabels =
+          firstChineseIndex === -1 ? labels : labels.slice(0, firstChineseIndex);
+        const chineseLabels = firstChineseIndex === -1 ? [] : labels.slice(firstChineseIndex);
+        assert.equal(
+          chineseLabels.every((label) => cjkStart.test(label)),
+          true,
+        );
+        const englishCollator = new Intl.Collator("en", { sensitivity: "base" });
+        const chineseCollator = new Intl.Collator("zh-CN-u-co-pinyin", { sensitivity: "base" });
+        assert.deepEqual(englishLabels, [...englishLabels].sort(englishCollator.compare));
+        assert.deepEqual(chineseLabels, [...chineseLabels].sort(chineseCollator.compare));
+
+        const zhipuZai = picker.getByTestId("model-provider-template-vendor-item-zai");
+        const zhipuBigmodel = picker.getByTestId("model-provider-template-vendor-item-bigmodel");
+        await zhipuBigmodel.waitFor();
+        await zhipuZai.waitFor();
+        assert.equal((await zhipuBigmodel.innerText()).trim(), "BigModel");
+        assert.equal((await zhipuZai.innerText()).trim(), "Z.ai");
+        await zhipuZai.click();
+        const zhipuPreset = picker.getByTestId(
+          "model-provider-template-item-preset-account:zai-start-plan",
+        );
+        await zhipuPreset.waitFor();
+        assert.equal((await zhipuPreset.innerText()).trim(), "Z.ai");
+        await picker.getByTestId("model-provider-template-item-zai-api").waitFor();
+        await picker.getByTestId("model-provider-template-item-zai-standard-api").waitFor();
+        assert.equal(
+          await picker.getByTestId("model-provider-template-item-bigmodel-api").count(),
+          0,
+        );
+        await page.getByTestId("model-provider-template-vendor-back-button").click();
+        await zhipuZai.waitFor();
+
+        const opencode = picker.getByTestId("model-provider-template-vendor-item-opencode");
+        await opencode.waitFor();
+        assert.equal((await opencode.innerText()).trim(), "OpenCode");
+        assert.match(
+          (await opencode.getAttribute("data-provider-template-vendor-template-ids")) ?? "",
+          /\bopencode-go-chat\b/,
+        );
+        await picker.getByTestId("model-provider-template-vendor-item-deepseek").waitFor();
+        await picker.getByTestId("model-provider-template-item-openrouter").waitFor();
+        assert.equal(
+          await picker.locator('[data-testid^="model-provider-template-item-opencode-"]').count(),
+          0,
+        );
+        assert.equal(
+          await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+          true,
+        );
+        await mkdir(artifacts, { recursive: true });
+        await page.screenshot({ path: join(artifacts, `provider-vendors-${width}.png`) });
+        await opencode.click();
+        for (const id of [
+          "opencode-go-account",
+          "opencode-go-responses",
+          "opencode-go-messages",
+          "opencode-go-chat",
+          "opencode-go-google",
+          "opencode-zen-responses",
+          "opencode-zen-messages",
+          "opencode-zen-chat",
+          "opencode-zen-google",
+        ]) {
+          await picker.getByTestId(`model-provider-template-item-${id}`).waitFor();
+        }
+        assert.match(
+          await picker.getByTestId("model-provider-template-item-opencode-go-account").innerText(),
+          locale === "zh-CN" ? /浏览器登录/ : /Browser sign-in/i,
+        );
+        assert.equal(
+          await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+          true,
+        );
+        await mkdir(artifacts, { recursive: true });
+        await page.screenshot({ path: join(artifacts, `provider-vendor-methods-${width}.png`) });
+        await page.getByTestId("model-provider-template-vendor-back-button").click();
+        await opencode.waitFor();
+        assert.equal(
+          await picker.locator('[data-testid^="model-provider-template-item-opencode-"]').count(),
+          0,
+        );
         assert.deepEqual(errors, []);
       } finally {
         await page.close();

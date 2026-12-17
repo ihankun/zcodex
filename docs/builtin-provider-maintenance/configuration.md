@@ -61,7 +61,9 @@ flowchart TD
 
 2026-10-26 确认，revision 37 整理模板发布顺序。排序以查找入口为目的，不按接入时间、模型发布时间、价格、模型数量或实时热度重排品牌。最新模型优先维护和默认启用，不等于品牌随新品发布改变位置。
 
-**模板目录与已添加实例是两个顺序。** `providerConfigRules.templateRules` 数组顺序经 ProviderTemplateMap、ProviderSettingsView 传到添加供应商页面。页面单独提取智谱专区，其他模板保持发布顺序；不增加 Schema 外的 rank/category 字段或第二份运行时排序表。下述类别是维护约定，不表示界面新增分类标题。
+**模板目录与已添加实例是两个顺序。** `providerConfigRules.templateRules` 数组顺序经 ProviderTemplateMap、ProviderSettingsView 传到添加供应商页面，决定组内模板顺序与模板维护基线；添加供应商页面的外层供应商按名称排序（英文在前按字母、中文在后按拼音），不增加 Schema 外的 rank/category 字段或第二份运行时排序表。下述类别是维护约定，不表示界面新增分类标题。
+
+**模板按供应商聚合展示。** 添加供应商页面默认每个供应商只显示一张卡片，所有供应商放在同一列表中，不再区分“智谱”和“其他”分区；点击拥有多个模板的供应商后进入接入方式子页，再选择具体模板（例如 OpenCode 下同时包含 Go 浏览器登录与 Go / Zen 的各协议 API Key 模板；智谱下合并为 Z.ai / BigModel 两个供应商入口，组内保留 Start Plan preset、Coding Plan、API）。供应商分组从模板 `config.logo.key` 推导（缺 Logo 时退化为 `templateId` 前缀；智谱 preset 同样按 Logo key 归组），展示名取当前语言模板名公共前缀，组内模板顺序保持发布顺序（智谱 preset 置组内首位）；“创建自定义供应商”固定为列表第一张操作卡，单模板供应商仍直接执行原动作。外层供应商按展示名排序：英文名称在前按字母顺序，中文名称在后按拼音顺序；该排序只是 `ProviderTemplatePicker` 的页面投影，不新增 Schema 字段或 Renderer 候选/排序表；详见[Provider Template 选择页供应商分组](../specs/provider-template-picker-vendor-grouping.md)。
 
 1. **智谱专区 → 国内供应商 → 海外原厂 → 聚合平台。** 百炼、TokenHub、方舟归对应国内品牌；独立聚合服务 SiliconFlow、OpenRouter、OpenCode 放在聚合区。
 2. **同品牌连续，普通 API 在前，套餐随后。** Coding/Token/Agent 等产品按下表稳定排列；新产品插在同品牌最相关产品之后，不追加到整个目录末尾。
@@ -85,7 +87,7 @@ flowchart TD
 | 海外原厂   | OpenAI、Anthropic、xAI、Google    | 按此品牌顺序，各保留已有 API 入口；Google 为 2026-12-01 新增品牌                 |
 | 聚合平台   | SiliconFlow、OpenRouter、OpenCode | 按此品牌顺序；OpenCode 内先 Go 后 Zen，各按 Responses → Messages → Chat → Google |
 
-**智谱专区保留已有例外。** ProviderTemplatePicker 固定显示 BigModel Coding Plan → Z.ai Coding Plan → BigModel API → Z.ai API，不采用 JSON 内这四项的相对顺序。本轮保留四项原始数组顺序和专区 UI 行为，不能声称只改 JSON 就能改变专区次序。“创建自定义供应商”是其他供应商区第一张操作卡，不属于模板排序。
+**智谱专区保留已有入口。** ProviderTemplatePicker 仍按 BigModel Coding Plan → Z.ai Coding Plan → BigModel API → Z.ai API 的模板发布顺序维护，不采用 JSON 内这四项之外的产品调整；页面将其与对应 Start Plan preset 合并为 Z.ai / BigModel 两张供应商卡片并按名称混入统一列表排序，点击后进入该品牌的接入方式子页，组内依次展示 Start Plan preset、Coding Plan、API，原有导航与创建动作不变。“创建自定义供应商”是统一列表第一张操作卡，不属于供应商排序。
 
 **个人实例顺序归用户维护。** 设置侧栏和聊天模型菜单的普通供应商使用 Personal `providerOrder`，用户可拖拽调整。同模板多个实例分别按 providerId 排序。模板重排不迁移、不重写该字段，不重排已有实例或替换当前模型选择；固定账号 Provider 保留现有专区规则。模板内模型的 `builtinModelIds` / `modelOrder` 是另一维度，本轮不改。
 

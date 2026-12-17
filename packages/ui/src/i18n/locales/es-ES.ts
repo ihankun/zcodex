@@ -4866,6 +4866,7 @@ const esES: Record<string, string> = {
   "settings.modelProvider.templateGroup.zhipu": "Zhipu",
   "settings.modelProvider.templateGroup.other": "Otros",
   "settings.modelProvider.templatePickerBack": "Volver a los detalles del proveedor",
+  "settings.modelProvider.templateVendorBack": "Volver a la lista de proveedores",
   "settings.modelProvider.addProviderModelReminder":
     "Añade al menos un modelo antes de añadir el proveedor.",
   "settings.modelProvider.baseUrl": "URL base",

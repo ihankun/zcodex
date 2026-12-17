@@ -5,7 +5,6 @@ import {
   TID_CHAT_MODEL_SELECT_TRIGGER,
   TID_MODEL_PROVIDER_API_KEY_INPUT,
   TID_MODEL_PROVIDER_ADD_PROVIDER_BUTTON,
-  TID_MODEL_PROVIDER_TEMPLATE_ITEM,
   TID_MODEL_PROVIDER_NAV_ITEM,
   TID_LOGIN_USE_API_KEY_BUTTON,
   TID_SETTINGS_SECTION_NAV,
@@ -31,6 +30,7 @@ import {
   PROVIDER_READINESS_HISTORY_TITLE,
   PROVIDER_READINESS_HISTORY_USER_TEXT,
 } from "#e2e/helpers/provider-readiness-history-fixture";
+import { selectProviderTemplate } from "#e2e/helpers/personal-provider-settings";
 import {
   selectV4TaskById,
   waitForV4ComposerText,
@@ -186,9 +186,7 @@ async function createApiKeyProviderFromTemplate(): Promise<string> {
   await clickTestIdByDom(testId(TID_SETTINGS_SECTION_NAV, "modelProvider"));
   const existingIds = new Set((await readModelProviders()).map((provider) => provider.id));
   await clickTestIdByDom(TID_MODEL_PROVIDER_ADD_PROVIDER_BUTTON);
-  await clickTestIdByDom(
-    testId(TID_MODEL_PROVIDER_TEMPLATE_ITEM, BUILTIN_PROVIDER_TEMPLATE_IDS.bigmodel),
-  );
+  await selectProviderTemplate(BUILTIN_PROVIDER_TEMPLATE_IDS.bigmodel);
   let providerId = "";
   await browser.waitUntil(
     async () => {

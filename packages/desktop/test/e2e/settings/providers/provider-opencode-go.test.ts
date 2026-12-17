@@ -7,6 +7,7 @@ import {
 import {
   TID_MODEL_PROVIDER_ADD_PROVIDER_BUTTON,
   TID_MODEL_PROVIDER_TEMPLATE_ITEM,
+  TID_MODEL_PROVIDER_TEMPLATE_VENDOR_ITEM,
   TID_MODEL_PROVIDER_NAV_ITEM,
   TID_MODEL_PROVIDER_API_KEY_INPUT,
   TID_MODEL_PROVIDER_BASE_URL_INPUT,
@@ -34,6 +35,10 @@ describe("Todo149 OpenCode Go 模板创建", () => {
       filePath: getE2EAppDataPaths().configFile,
       pollingIntervalMs: false,
     });
+    const opencodeTemplateIds = [...release.config.providerTemplates.entries()]
+      .filter(([, template]) => template.config.logo?.key === "opencode")
+      .map(([id]) => id);
+    const opencodeVendorTestId = testId(TID_MODEL_PROVIDER_TEMPLATE_VENDOR_ITEM, "opencode");
     try {
       await prepareV4ConversationE2E({ skipProvider: true });
       await restartIntoWorkspace({
@@ -59,8 +64,27 @@ describe("Todo149 OpenCode Go 模板创建", () => {
         expect(expectedModels.length).toBeGreaterThan(0);
         const before = new Set((await repository.read()).providers.keys());
         await clickTestIdByDom(TID_MODEL_PROVIDER_ADD_PROVIDER_BUTTON);
+        // 默认页按供应商分组：OpenCode 只出外层卡片，具体协议/登录方式进入子页后再选择。
+        const vendorCard = $(`[data-testid="${opencodeVendorTestId}"]`);
+        await vendorCard.waitForExist({ timeout: 15_000 });
+        expect((await vendorCard.getText()).trim()).toBe("OpenCode");
+        expect(
+          await $$(`[data-testid^="${TID_MODEL_PROVIDER_TEMPLATE_ITEM}-opencode"]`).length,
+        ).toBe(0);
+        await clickTestIdByDom(opencodeVendorTestId, {
+          timeout: 15_000,
+          timeoutMsg: "OpenCode 供应商入口没有出现",
+        });
+        const visibleMethodIds = await browser.execute((itemPrefix) => {
+          return Array.from(
+            document.querySelectorAll<HTMLElement>(
+              `[data-provider-template-vendor-methods="opencode"] [data-testid^="${itemPrefix}"]`,
+            ),
+          ).map((row) => row.getAttribute("data-testid")!.slice(itemPrefix.length));
+        }, `${TID_MODEL_PROVIDER_TEMPLATE_ITEM}-`);
+        expect(visibleMethodIds.sort()).toEqual([...opencodeTemplateIds].sort());
         const card = $(
-          `[data-provider-template-group="other"] [data-testid="${testId(TID_MODEL_PROVIDER_TEMPLATE_ITEM, templateId)}"]`,
+          `[data-provider-template-vendor-methods="opencode"] [data-testid="${testId(TID_MODEL_PROVIDER_TEMPLATE_ITEM, templateId)}"]`,
         );
         await card.waitForExist({ timeout: 15_000 });
         await card.scrollIntoView({ block: "center" });

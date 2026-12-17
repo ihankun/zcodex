@@ -4374,6 +4374,7 @@ const jaJP: Record<string, string> = {
   "settings.modelProvider.templateGroup.zhipu": "Zhipu",
   "settings.modelProvider.templateGroup.other": "その他",
   "settings.modelProvider.templatePickerBack": "プロバイダーの詳細に戻る",
+  "settings.modelProvider.templateVendorBack": "プロバイダー一覧に戻る",
   "settings.modelProvider.addProviderModelReminder":
     "プロバイダーを追加する前に、モデルを少なくとも 1 つ追加してください。",
   "settings.modelProvider.baseUrl": "Base URL",

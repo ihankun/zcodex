@@ -536,6 +536,11 @@ export const TID_MODEL_PROVIDER_ADD_PROVIDER_BUTTON = "model-provider-add-provid
 export const TID_MODEL_PROVIDER_TEMPLATE_PICKER = "model-provider-template-picker";
 /** 模型供应商 Template 选择项（动态后缀为 templateId，custom 表示纯自定义） */
 export const TID_MODEL_PROVIDER_TEMPLATE_ITEM = "model-provider-template-item";
+/** 模型供应商 Template 选择页的供应商入口（动态后缀为分组 key，如 opencode） */
+export const TID_MODEL_PROVIDER_TEMPLATE_VENDOR_ITEM = "model-provider-template-vendor-item";
+/** 模型供应商 Template 选择页从接入方式子页返回供应商列表的按钮 */
+export const TID_MODEL_PROVIDER_TEMPLATE_VENDOR_BACK_BUTTON =
+  "model-provider-template-vendor-back-button";
 /** 模型供应商 Template 选择页返回当前 Provider 详情的按钮 */
 export const TID_MODEL_PROVIDER_TEMPLATE_BACK_BUTTON = "model-provider-template-back-button";
 /** 模型供应商左侧导航条目（动态后缀为 provider node key） */

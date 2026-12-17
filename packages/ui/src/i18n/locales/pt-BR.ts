@@ -4822,6 +4822,7 @@ const ptBR: Record<string, string> = {
   "settings.modelProvider.templateGroup.zhipu": "Zhipu",
   "settings.modelProvider.templateGroup.other": "Outros",
   "settings.modelProvider.templatePickerBack": "Voltar aos detalhes do provedor",
+  "settings.modelProvider.templateVendorBack": "Voltar à lista de provedores",
   "settings.modelProvider.addProviderModelReminder":
     "Adicione pelo menos um modelo antes de adicionar o provedor.",
   "settings.modelProvider.baseUrl": "URL base",

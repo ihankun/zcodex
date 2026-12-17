@@ -4818,6 +4818,7 @@ const enUS: Record<string, string> = {
   "settings.modelProvider.templateGroup.zhipu": "Zhipu",
   "settings.modelProvider.templateGroup.other": "Other",
   "settings.modelProvider.templatePickerBack": "Back to provider details",
+  "settings.modelProvider.templateVendorBack": "Back to provider list",
   "settings.modelProvider.addProviderModelReminder":
     "Add at least one model before adding the provider.",
   "settings.modelProvider.baseUrl": "Base URL",

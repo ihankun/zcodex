@@ -2,6 +2,7 @@ import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { parseZCodeBuiltinModelConfigRules } from "@zcode/provider";
 import type { IServiceAccessor, ProviderSettingsView } from "@zcode/services";
+import { BUILTIN_MODEL_PROVIDER_IDS } from "@zcode/shared";
 import { ZCodeIntlProvider } from "@/i18n/IntlProvider.js";
 import { ServiceProvider } from "@/hooks/useServices.js";
 import { TooltipProvider } from "@/components/ui/tooltip.js";
@@ -35,6 +36,18 @@ document.documentElement.className =
 const rules = parseZCodeBuiltinModelConfigRules(release.config.modelConfigRules);
 const templates = release.config.providerConfigRules
   .templateRules as ProviderSettingsView["providerTemplates"];
+const pickerPresets = [
+  {
+    id: BUILTIN_MODEL_PROVIDER_IDS.zaiStartPlan,
+    label: "Z.ai",
+    logo: { type: "builtin" as const, key: "zai" },
+  },
+  {
+    id: BUILTIN_MODEL_PROVIDER_IDS.bigmodelStartPlan,
+    label: "BigModel",
+    logo: { type: "builtin" as const, key: "bigmodel" },
+  },
+];
 function createProvider(templateId: string): ProviderSettingsFormProvider {
   const template = templates.find((t) => t.templateId === templateId)!;
   const config: ProviderSettingsFormProvider["config"] = {
@@ -191,8 +204,13 @@ function Fixture() {
             {picker ? (
               <ProviderTemplatePicker
                 templates={templates}
+                presets={pickerPresets}
                 creating={false}
                 onBack={() => setPicker(false)}
+                onSelectPreset={(presetId) => {
+                  void request("preset", presetId);
+                  setPicker(false);
+                }}
                 onCreateCustom={async () => {
                   setPicker(false);
                 }}

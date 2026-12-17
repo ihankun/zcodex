@@ -34,6 +34,7 @@ import {
   waitForWorkspaceApp,
 } from "#e2e/helpers/desktop-app";
 import { restartIntoWorkspace, seedReplayProvider } from "#e2e/helpers/model-provider-restart";
+import { selectProviderTemplate } from "#e2e/helpers/personal-provider-settings";
 import { sel } from "#e2e/helpers/selectors";
 import { prepareV4ConversationE2E } from "#e2e/helpers/v4-conversation";
 import {
@@ -479,19 +480,22 @@ describe("设置页 UI polish E2E", () => {
     expect(templateLayout.columns).toBe(2);
     expect(templateLayout.hasChevron).toBe(true);
     expect(
-      await browser.execute(() =>
-        Array.from(
-          document.querySelectorAll(
-            '[data-provider-template-group="zhipu"] [data-testid^="model-provider-template-item-"]',
-          ),
-        ).map((node) => node.getAttribute("data-testid")),
-      ),
-    ).toEqual([
-      "model-provider-template-item-bigmodel-api",
-      "model-provider-template-item-zai-api",
-      "model-provider-template-item-bigmodel-standard-api",
-      "model-provider-template-item-zai-standard-api",
-    ]);
+      await browser.execute(() => ({
+        groupSections: document.querySelectorAll("[data-provider-template-group]").length,
+        hasVendorList: Boolean(document.querySelector("[data-provider-template-vendor-list]")),
+        hasBigmodel: Boolean(
+          document.querySelector('[data-testid="model-provider-template-vendor-item-bigmodel"]'),
+        ),
+        hasZai: Boolean(
+          document.querySelector('[data-testid="model-provider-template-vendor-item-zai"]'),
+        ),
+      })),
+    ).toEqual({
+      groupSections: 0,
+      hasVendorList: true,
+      hasBigmodel: true,
+      hasZai: true,
+    });
     await clickTestIdByDom(TID_MODEL_PROVIDER_TEMPLATE_BACK_BUTTON);
     await browser.waitUntil(
       async () =>
@@ -503,7 +507,7 @@ describe("设置页 UI polish E2E", () => {
       },
     );
     await clickTestIdByDom(TID_MODEL_PROVIDER_ADD_PROVIDER_BUTTON);
-    await clickTestIdByDom(testId(TID_MODEL_PROVIDER_TEMPLATE_ITEM, "deepseek"), {
+    await selectProviderTemplate("deepseek", {
       timeout: 15000,
       timeoutMsg: "Upstream Built-in Template 入口没有出现",
     });

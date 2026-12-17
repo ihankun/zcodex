@@ -36,6 +36,18 @@ export function registerProviderAppIconCases(getContext) {
       };
       try {
         await page.goto(`${origin}fixture?${new URLSearchParams({ locale, theme })}`);
+        const vendor = page.getByTestId("model-provider-template-vendor-item-zai");
+        await vendor.waitFor();
+        await assertAppIcon(vendor.locator("img"));
+        assert.equal((await vendor.innerText()).trim(), "Z.ai");
+        await vendor.hover();
+        await page.getByRole("tooltip", { name: "Z.ai", exact: true }).waitFor();
+        await page.keyboard.press("Escape");
+        await page.mouse.move(0, 0);
+        await page.getByRole("tooltip", { name: "Z.ai", exact: true }).waitFor({ state: "hidden" });
+        await page.screenshot({ path: join(artifacts, `zai-app-vendors-${width}.png`) });
+        assert.equal(mutations.length, 0);
+        await vendor.click();
         for (const id of ["zai-api", "zai-standard-api"]) {
           const card = page.getByTestId(`model-provider-template-item-${id}`);
           const name = id === "zai-api" ? "Z.ai Coding Plan" : "Z.ai API";
