@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { join } from "node:path";
 
-import { resolvePackagingBuildEnv } from "../../../scripts/packaging-build-env.mjs";
+import {
+  resolvePackagingBuildEnv,
+  resolvePackagingTargetArch,
+} from "../../../scripts/packaging-build-env.mjs";
 import { resolveBuildTimeConfig } from "../../../scripts/build-time-config.mjs";
 
 describe("packaging build env", () => {
@@ -33,5 +36,13 @@ describe("packaging build env", () => {
     });
 
     expect(config.autoUpdateEnabled).toBe(true);
+  });
+
+  it("Windows 打包未显式指定架构时使用宿主架构，显式架构仍可覆盖", () => {
+    expect(resolvePackagingTargetArch("win", undefined, "x64")).toBe("x64");
+    expect(resolvePackagingTargetArch("win", undefined, "arm64")).toBe("arm64");
+    expect(resolvePackagingTargetArch("win", " ARM64 ", "x64")).toBe("arm64");
+    expect(resolvePackagingTargetArch("win", "x64", "arm64")).toBe("x64");
+    expect(resolvePackagingTargetArch("mac", undefined, "x64")).toBeUndefined();
   });
 });

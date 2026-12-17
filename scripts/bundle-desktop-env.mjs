@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 
 import { withPinnedNodePath } from "./mise-toolchain-env.mjs";
-import { resolvePackagingBuildEnv } from "./packaging-build-env.mjs";
+import { resolvePackagingBuildEnv, resolvePackagingTargetArch } from "./packaging-build-env.mjs";
 import { quoteArgsForWindowsShell } from "./spawn-command.mjs";
 
 // 打包入口固定 production 身份并默认开启自动更新（更新源是本仓库的 GitHub Release）。
@@ -14,7 +14,7 @@ if (targetOs !== "mac" && targetOs !== "win" && targetOs !== "linux") {
   console.error("Usage: node scripts/bundle-desktop-env.mjs <mac|win|linux> [arch]");
   process.exit(1);
 }
-const targetArch = process.argv[3]?.trim().toLowerCase();
+const targetArch = resolvePackagingTargetArch(targetOs, process.argv[3]);
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const pnpmCommand = process.platform === "win32" ? "pnpm.cmd" : "pnpm";

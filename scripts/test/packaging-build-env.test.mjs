@@ -4,7 +4,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
-import { assertForkTelemetryDisabled, resolvePackagingBuildEnv } from "../packaging-build-env.mjs";
+import {
+  assertForkTelemetryDisabled,
+  resolvePackagingBuildEnv,
+  resolvePackagingTargetArch,
+} from "../packaging-build-env.mjs";
 
 const dir = await mkdtemp(join(tmpdir(), "zcode-packaging-build-env-"));
 after(() => rm(dir, { recursive: true, force: true }));
@@ -64,4 +68,12 @@ test("显式空值表示关闭，不阻断打包", () => {
       { defaultsPath: missingDefaultsPath },
     ),
   );
+});
+
+test("Windows 打包默认按宿主架构，显式架构覆盖默认值", () => {
+  assert.equal(resolvePackagingTargetArch("win", undefined, "x64"), "x64");
+  assert.equal(resolvePackagingTargetArch("win", undefined, "arm64"), "arm64");
+  assert.equal(resolvePackagingTargetArch("win", " ARM64 ", "x64"), "arm64");
+  assert.equal(resolvePackagingTargetArch("win", "x64", "arm64"), "x64");
+  assert.equal(resolvePackagingTargetArch("mac", undefined, "x64"), undefined);
 });

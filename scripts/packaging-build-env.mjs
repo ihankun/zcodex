@@ -58,3 +58,15 @@ export function resolvePackagingBuildEnv(env = process.env, options = {}) {
     ZCODE_AUTO_UPDATE: env.ZCODE_AUTO_UPDATE ?? "1",
   };
 }
+
+/**
+ * fork 打包入口的默认目标架构。上游 bundle.mjs 默认 arm64；Windows 上直接沿用会在只装了
+ * x64 MSVC 工具链的机器上触发 ARM64 CMake 失败，因此 `package:win` 未显式传架构时使用宿主
+ * 架构（x64 机器默认 x64），显式传 x64/arm64 时仍按参数覆盖。
+ */
+export function resolvePackagingTargetArch(targetOs, requestedArch, hostArch = process.arch) {
+  const explicit = requestedArch?.trim().toLowerCase();
+  if (explicit) return explicit;
+  if (targetOs === "win") return hostArch === "arm64" ? "arm64" : "x64";
+  return undefined;
+}
