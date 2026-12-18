@@ -3,7 +3,8 @@ import { createRoot } from "react-dom/client";
 import { parseZCodeBuiltinModelConfigRules } from "@zcode/provider";
 import type { IServiceAccessor, ProviderSettingsView } from "@zcode/services";
 import { BUILTIN_MODEL_PROVIDER_IDS } from "@zcode/shared";
-import { ZCodeIntlProvider } from "@/i18n/IntlProvider.js";
+import { ZCodeIntlProvider, useZCodeIntl } from "@/i18n/IntlProvider.js";
+import { ChatQuotaBalancePill, ChatSessionStats } from "@/chat-input-toolbar/contextUsage.js";
 import { ServiceProvider } from "@/hooks/useServices.js";
 import { TooltipProvider } from "@/components/ui/tooltip.js";
 import { ProviderTemplatePicker } from "@/settings/model-provider-section/ProviderTemplatePicker.js";
@@ -97,6 +98,96 @@ function createProvider(templateId: string): ProviderSettingsFormProvider {
     })),
   };
 }
+const QUOTA_PROVIDER_ID = "account:bigmodel-coding-plan";
+const QUOTA_ACCOUNT_ACCESS = {
+  type: "zhipu-account",
+  accountType: "bigmodel",
+  mode: "individual-coding-plan",
+  entitled: true,
+} as const;
+
+/** 余量 pill 手造 GLM Coding Plan 快照：5h 档已用 32% → 剩余 68%；周档兜底不参与显示。 */
+function QuotaPillFixture() {
+  const { intl, locale } = useZCodeIntl();
+  return (
+    <ChatQuotaBalancePill
+      codingPlanUsageRemaining={{
+        availableProviders: [
+          {
+            providerId: QUOTA_PROVIDER_ID as never,
+            accountAccess: QUOTA_ACCOUNT_ACCESS,
+            label: "BigModel - Coding Plan",
+          },
+        ],
+        entitlements: [
+          {
+            sourceId: QUOTA_PROVIDER_ID as never,
+            providerId: QUOTA_PROVIDER_ID as never,
+            accountAccess: QUOTA_ACCOUNT_ACCESS,
+            label: "BigModel - Coding Plan",
+            snapshot: {
+              provider: { id: QUOTA_PROVIDER_ID },
+              subscription: { details: [{ productId: "fixture-plan" }] },
+              quota: {
+                limits: [
+                  { type: "TOKENS_LIMIT", unit: 3, number: 5, percentage: 32, usageDetails: [] },
+                  { type: "TOKENS_LIMIT", unit: 6, percentage: 10, usageDetails: [] },
+                ],
+              },
+            } as never,
+            loading: false,
+            error: null,
+          },
+        ],
+        modelProvidersLoading: false,
+        selectedProviderId: QUOTA_PROVIDER_ID as never,
+      }}
+      intl={intl}
+      locale={locale}
+    />
+  );
+}
+
+function SessionStatsFixture() {
+  const { intl, locale } = useZCodeIntl();
+  const empty = params.get("stats") === "empty";
+  const stats = empty
+    ? {
+        turns: 1,
+        steps: 0,
+        decodeTokens: 0,
+        decodeDurationMs: 0,
+        modelDurationMs: 0,
+        ttftMs: 0,
+        ttftSteps: 0,
+        toolDurationMs: 0,
+      }
+    : {
+        turns: 2,
+        steps: 4,
+        decodeTokens: 7_800,
+        decodeDurationMs: 100_000,
+        modelDurationMs: 120_000,
+        ttftMs: 8_000,
+        ttftSteps: 4,
+        toolDurationMs: 30_000,
+      };
+  const contextUsage = empty
+    ? null
+    : { usedTokens: 20_700, cache: { hitRate: 0 } };
+  return (
+    <main className="bg-background p-4 text-foreground">
+      <ChatSessionStats
+        stats={stats}
+        contextUsage={contextUsage}
+        quotaBalance={params.has("quota") ? <QuotaPillFixture /> : undefined}
+        intl={intl}
+        locale={locale}
+      />
+    </main>
+  );
+}
+
 function Fixture() {
   const [provider, setProvider] = useState(() => createProvider("bigmodel-api"));
   const [picker, setPicker] = useState(!params.has("access"));
@@ -281,7 +372,9 @@ createRoot(document.getElementById("root")!).render(
   >
     <TooltipProvider>
       <ZCodeIntlProvider initialLocale={params.get("locale") === "zh-CN" ? "zh-CN" : "en-US"}>
-        {params.has("teamEntry") ? (
+        {params.has("stats") ? (
+          <SessionStatsFixture />
+        ) : params.has("teamEntry") ? (
           <OffPeakTeamEntryFixture />
         ) : params.has("offpeak") ? (
           <OffPeakEligibilityFixture />

@@ -69,6 +69,94 @@ for (const [width, locale, theme] of [
   [390, "zh-CN", "light"],
   [1200, "en-US", "dark"],
 ]) {
+  test(`composer session stats ${width}/${locale}`, async () => {
+    const page = await browser.newPage({ viewport: { width, height: 300 } });
+    try {
+      await page.goto(`${origin}fixture?${new URLSearchParams({ locale, theme, stats: "full" })}`);
+      const stats = page.getByTestId("composer-session-stats");
+      await stats.waitFor();
+      const activityPill = stats.locator('[data-composer-stat="activity"]');
+      assert.equal(
+        (await activityPill.innerText()).trim(),
+        locale === "zh-CN" ? "2 轮 4 步 · 78 tok/s" : "2 turns 4 steps · 78 tok/s",
+      );
+      // activity pill 现在是「会话统计」弹窗触发按钮；usage pill 点击回调控件由真实 composer 用例覆盖。
+      assert.equal(await activityPill.getAttribute("aria-haspopup"), "dialog");
+      assert.equal(
+        (await stats.locator('[data-composer-stat="usage"]').innerText()).trim(),
+        locale === "zh-CN"
+          ? "2.1万 tok · 缓存命中 0%"
+          : "20.7K tok · Cache hit 0%",
+      );
+      await activityPill.click();
+      const dialog = page.getByTestId("composer-session-stats-dialog");
+      await dialog.waitFor();
+      const dialogText = await dialog.innerText();
+      for (const label of
+        locale === "zh-CN"
+          ? [
+              "模型用时",
+              "2 分 0 秒",
+              "工具用时",
+              "30 秒",
+              "首 token 平均（TTFT）",
+              "2 秒",
+              "输出速度（TPS）",
+              "78 tok/s",
+            ]
+          : [
+              "LLM time",
+              "2m 0s",
+              "Tool time",
+              "30s",
+              "Avg time to first token (TTFT)",
+              "2s",
+              "Output speed (TPS)",
+              "78 tok/s",
+            ]
+      ) {
+        assert.ok(dialogText.includes(label), `dialog row missing: ${label}`);
+      }
+      await page.keyboard.press("Escape");
+      await page.waitForFunction(
+        () => !document.querySelector('[data-testid="composer-session-stats-dialog"]'),
+      );
+      assert.equal(
+        await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+        true,
+      );
+      // 余量 pill：手造 GLM 快照 → 5h 剩余 68%（已用 32%）；点击弹出独立余量面板（原 Context 面板余量组件）。
+      await page.goto(
+        `${origin}fixture?${new URLSearchParams({ locale, theme, stats: "full", quota: "1" })}`,
+      );
+      const quotaPill = page
+        .getByTestId("composer-session-stats")
+        .locator('[data-composer-stat="quota"]');
+      await quotaPill.waitFor();
+      assert.equal(
+        (await quotaPill.innerText()).trim(),
+        locale === "zh-CN" ? "余量 68%" : "Quota 68%",
+      );
+      await quotaPill.click();
+      const quotaPanel = page.locator("[data-chat-quota-panel='true']");
+      await quotaPanel.waitFor();
+      assert.ok(
+        (await quotaPanel.innerText()).includes(
+          locale === "zh-CN" ? "剩余额度" : "Usage remaining",
+        ),
+      );
+      assert.equal(
+        await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+        true,
+      );
+      await page.goto(`${origin}fixture?${new URLSearchParams({ locale, theme, stats: "empty" })}`);
+      await page.waitForFunction(
+        () => !document.querySelector('[data-testid="composer-session-stats"]'),
+      );
+    } finally {
+      await page.close();
+    }
+  });
   test(`provider rename keeps focus after pointer movement ${width}/${theme}`, async () => {
     const page = await browser.newPage({ viewport: { width, height: 1100 } });
     const mutations = [];

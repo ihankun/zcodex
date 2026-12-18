@@ -2196,7 +2196,7 @@ function ConversationTimelineImpl({
                     ? "mt-3 shrink-0"
                     : centeredEmptyLayout
                       ? "shrink-0"
-                      : "sticky bottom-0 pb-4",
+                      : "sticky bottom-0 pb-4 has-[[data-testid=composer-session-stats]]:pb-0",
               )}
             >
               <div

@@ -22,15 +22,17 @@ export interface ChatStartPlanBalanceConfig {
   snapshot: UsageEntitlementSnapshot | null;
 }
 
-function resolveLimitTotal(limit: UsageQuotaLimit): number {
+// 余量 pill 也要从同一份 snapshot 读桶数值；导出为唯一取数入口，避免各展示位各写一遍。
+export function resolveLimitTotal(limit: UsageQuotaLimit): number {
   return limit.number ?? limit.unit ?? 0;
 }
 
-function resolveLimitRemaining(limit: UsageQuotaLimit): number {
+export function resolveLimitRemaining(limit: UsageQuotaLimit): number {
   return limit.remaining ?? 0;
 }
 
-function formatStartPlanRemainingPercentage(ratio: number, locale: string): string {
+// 余量 pill 与面板共用同一“剩余比例 → 百分比”口径；导出为唯一格式化入口。
+export function formatStartPlanRemainingPercentage(ratio: number, locale: string): string {
   const boundedRatio = Number.isFinite(ratio) ? Math.max(0, Math.min(1, ratio)) : 0;
   return new Intl.NumberFormat(locale || undefined, {
     maximumFractionDigits: 0,
@@ -60,7 +62,9 @@ function formatLimitModels(limit: UsageQuotaLimit): string {
   return modelNames.join(" / ");
 }
 
-function getVisibleStartPlanLimits(snapshot: UsageEntitlementSnapshot | null): UsageQuotaLimit[] {
+export function getVisibleStartPlanLimits(
+  snapshot: UsageEntitlementSnapshot | null,
+): UsageQuotaLimit[] {
   return (snapshot?.quota?.limits ?? []).filter((limit) => {
     const total = resolveLimitTotal(limit);
     const remaining = resolveLimitRemaining(limit);

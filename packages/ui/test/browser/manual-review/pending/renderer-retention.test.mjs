@@ -77,7 +77,11 @@ before(async () => {
     build: { outDir: artifacts + "/out" },
     preview: { host: "127.0.0.1", port: 0 },
   });
-  browser = await chromium.launch({ channel: "chrome" });
+  browser = await chromium.launch(
+    process.env.CHROME_EXECUTABLE_PATH
+      ? { executablePath: process.env.CHROME_EXECUTABLE_PATH }
+      : { channel: "chrome" },
+  );
 });
 after(async () => {
   await browser?.close();
@@ -320,3 +324,47 @@ for (const mobile of [false, true]) {
     }
   });
 }
+
+// ?stats=1 注入统计与上下文用量：在真实 composer 上走通输入框下方统计 pill 的渲染与点击链路。
+test("SPR10 composer session stats pills", async () => {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  const errors = [];
+  page.on("pageerror", (error) => {
+    errors.push(error.message);
+    console.error(error.stack);
+  });
+  try {
+    await page.goto(server.resolvedUrls.local[0] + "?stats=1&theme=light&locale=zh-CN");
+    await page.getByTestId("v4-composer-input").waitFor({ timeout: 20000 });
+    const activityPill = page.locator('[data-composer-stat="activity"]');
+    await activityPill.waitFor();
+    assert.equal((await activityPill.innerText()).trim(), "2 轮 4 步 · 78 tok/s");
+    assert.equal(
+      (await page.locator('[data-composer-stat="usage"]').innerText()).trim(),
+      "2.1万 tok · 缓存命中 0%",
+    );
+    // 余量来源在 fixture 中不可用：quota pill 隐藏。
+    assert.equal(await page.locator('[data-composer-stat="quota"]').count(), 0);
+    // 点击 activity pill 弹出会话统计；Esc 关闭。
+    await activityPill.click();
+    const dialog = page.getByTestId("composer-session-stats-dialog");
+    await dialog.waitFor();
+    assert.ok((await dialog.innerText()).includes("模型用时"));
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(
+      () => !document.querySelector('[data-testid="composer-session-stats-dialog"]'),
+    );
+    // 点击 usage pill 远程打开既有上下文容量面板；点击面板外部关闭。
+    await page.locator('[data-composer-stat="usage"]').click();
+    const contextPanel = page.locator("[data-chat-context-panel='true']");
+    await contextPanel.waitFor();
+    assert.ok((await contextPanel.innerText()).includes("上下文容量"));
+    await page.getByTestId("v4-composer-input").click();
+    await page.waitForFunction(
+      () => !document.querySelector("[data-chat-context-panel='true']"),
+    );
+    assert.deepEqual(errors, []);
+  } finally {
+    await page.close();
+  }
+});

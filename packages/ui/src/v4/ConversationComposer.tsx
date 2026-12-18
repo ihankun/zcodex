@@ -222,13 +222,16 @@ import {
   recordSentConversationSelections,
 } from "@/lib/conversationSelectionReference.js";
 import { deleteConversationAnnotationWithUndo } from "@/selection-comment/index.js";
+import { ChatSessionStats, ChatQuotaBalancePill } from "@/chat-input-toolbar/contextUsage.js";
 import { V4ComposerCuaEntry } from "@/v4/composer/V4ComposerCuaEntry.js";
 import type { ModelConfigSelectGuide } from "@/ModelConfigSelect.js";
 import {
+  useComposerUsagePanelConfigs,
   V4ComposerModeSwitch,
   V4ComposerModelControls,
   type ModelSelectionSource,
 } from "@/v4/composer/V4ComposerToolbar.js";
+import { resolveDraftDisplayedConfig } from "@/v4/composer/draftWorkspaceDefaults.js";
 import { ComposerStatusSlot } from "@/extension-slots/index.js";
 import {
   resolveV4ComposerConfigPickerState,
@@ -758,6 +761,18 @@ function ConversationComposerImpl({
     },
     [configPickerScopeKey],
   );
+  // 余量面板配置（GLM / Start Plan / 第三方余额）唯一构建入口；结果同时喂给工具栏
+  // context 触发器和输入框下方统计行的余量 pill，避免同一份 entitlement/团队目录两处订阅。
+  const usagePanels = useComposerUsagePanelConfigs({
+    providerId: resolveDraftDisplayedConfig(draftConfig ?? {})?.provider,
+    activeConfigPicker,
+    modelSelectionView,
+  });
+  // 上下文容量面板受控 open：工具栏触发器 hover 与统计行 usage pill 点击共享同一状态。
+  const [contextPanelOpen, setContextPanelOpen] = useState(false);
+  const handleContextPanelOpenChange = useCallback((open: boolean) => {
+    setContextPanelOpen(open);
+  }, []);
   const [heldQueueConfirmation, setHeldQueueConfirmation] = useState<{
     queueItemIds: readonly string[];
     telemetrySeed: ConversationPromptTelemetrySeed;
@@ -2822,6 +2837,9 @@ function ConversationComposerImpl({
               onRecoverCustomModelSelection={onRecoverCustomModelSelection}
               onSendCompressionCommand={onSendCompressionCommand}
               modelGuide={modelGuide}
+              usagePanels={usagePanels}
+              contextPanelOpen={contextPanelOpen}
+              onContextPanelOpenChange={handleContextPanelOpenChange}
             />
           </span>
         ) : null}
@@ -2923,6 +2941,9 @@ function ConversationComposerImpl({
       pluginUiSessionId,
       showStopControl,
       stopTooltipTitle,
+      usagePanels,
+      contextPanelOpen,
+      handleContextPanelOpenChange,
       workspaceIdentity,
       workspacePath,
     ],
@@ -3210,6 +3231,24 @@ function ConversationComposerImpl({
           </p>
         ) : null}
       </div>
+      {!isBlockedByInteraction ? (
+        <ChatSessionStats
+          stats={snapshot?.stats ?? null}
+          contextUsage={snapshot?.usage.contextWindow ?? null}
+          onOpenContextPanel={() => setContextPanelOpen((open) => !open)}
+          quotaBalance={
+            <ChatQuotaBalancePill
+              codingPlanUsageRemaining={usagePanels.codingPlanUsageRemaining}
+              startPlanBalance={usagePanels.startPlanBalance}
+              providerBalance={usagePanels.providerBalance}
+              intl={intl}
+              locale={locale}
+            />
+          }
+          intl={intl}
+          locale={locale}
+        />
+      ) : null}
       <ImagePreviewDialog
         initialIndex={attachmentPreviewIndex}
         items={composerMediaPreviewItems}

@@ -31,6 +31,31 @@ const services = {
 } as unknown as IServiceAccessor;
 const snapshots: WeakRef<ConversationSnapshot>[] = [];
 const sent: Array<{ text: string; delivery?: string }> = [];
+// ?stats=1：给真实 composer 注入统计与上下文用量，验证输入框下方统计 pill 的渲染与点击链路。
+const statsEnabled = params.has("stats");
+const statsPatch = statsEnabled
+  ? {
+      stats: {
+        turns: 2,
+        steps: 4,
+        decodeTokens: 7_800,
+        decodeDurationMs: 100_000,
+        modelDurationMs: 120_000,
+        ttftMs: 8_000,
+        ttftSteps: 4,
+        toolDurationMs: 30_000,
+      },
+      usage: {
+        contextWindow: {
+          usedTokens: 20_700,
+          maxTokens: 200_000,
+          autoCompactThresholdTokens: null,
+          cache: { hitRate: 0, inputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 },
+        },
+        cumulative: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 },
+      },
+    }
+  : {};
 function makeSnapshot(sessionId: string, revision: number): ConversationSnapshot {
   const snapshot = {
     protocolVersion: 1,
@@ -50,7 +75,9 @@ function makeSnapshot(sessionId: string, revision: number): ConversationSnapshot
     usage: {
       contextWindow: null,
       cumulative: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 },
+      ...statsPatch.usage,
     },
+    ...statsPatch,
     queue: { items: [], autoDrain: true },
     pendingInteractions: [],
     pendingCommands: [],
