@@ -18,6 +18,7 @@ import {
 import { ProductProjection } from "../src/zcode-protocol-v4/index.js";
 import { inputIntentMetadata } from "../src/zcode-protocol-v4/commands/input-intent.js";
 import {
+  deriveSessionStatsFromMessages,
   eventsCoverTranscript,
   synthesizeEventsFromMessages,
 } from "../src/zcode-protocol-v4/transcript-hydration.js";
@@ -3368,6 +3369,71 @@ describe("transcript 附件合成（M5④）", () => {
         payload: expect.objectContaining({ previousModelSelection: null }),
       }),
     ]);
+  });
+
+  it("会话统计种子从持久消息推导轮/步/解码吞吐", () => {
+    const user = userMessage("u1", "hello", 1_000);
+    const assistant: MessageWithParts = {
+      info: {
+        id: "a1" as never,
+        sessionID: "s1" as never,
+        role: "assistant",
+        time: { created: 1_000, completed: 3_000 },
+        parentID: "u1" as never,
+        agent: "default",
+        mode: "build",
+        path: { cwd: "", root: "" },
+        cost: 0,
+        tokens: { input: 100, output: 250, reasoning: 0, cache: { read: 0, write: 0 } },
+      },
+      parts: [
+        {
+          id: "a1-reasoning" as never,
+          sessionID: "s1" as never,
+          messageID: "a1" as never,
+          type: "reasoning",
+          text: "thinking",
+          time: { start: 1_200, end: 1_800 },
+        },
+        {
+          id: "a1-tool" as never,
+          sessionID: "s1" as never,
+          messageID: "a1" as never,
+          type: "tool",
+          callID: "call-stats",
+          tool: "Bash",
+          state: {
+            status: "completed",
+            input: {},
+            output: "ok",
+            title: "Bash",
+            time: { start: 2_000, end: 2_600 },
+          },
+        } as never,
+      ],
+    };
+    const summaryAssistant: MessageWithParts = {
+      info: {
+        ...(assistant.info as Extract<MessageWithParts["info"], { role: "assistant" }>),
+        id: "a2" as never,
+        summary: true,
+        time: { created: 4_000, completed: 5_000 },
+        tokens: { input: 1, output: 900, reasoning: 0, cache: { read: 0, write: 0 } },
+      },
+      parts: [],
+    };
+    expect(deriveSessionStatsFromMessages([user, assistant, summaryAssistant])).toEqual({
+      turns: 1,
+      steps: 1,
+      decodeTokens: 250,
+      decodeDurationMs: 1800,
+      // 模型用时 = completed - created；TTFT = 首内容 part start - created；
+      // 工具用时 = 工具 part 时间区间；summary 消息不参与任何统计。
+      modelDurationMs: 2000,
+      ttftMs: 200,
+      ttftSteps: 1,
+      toolDurationMs: 600,
+    });
   });
 
   it("assistant-head-skip：首条真实用户消息之前的 assistant 回复不再整段消失", () => {

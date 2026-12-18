@@ -217,6 +217,23 @@ export const sessionUsageStateSchema = z.object({
 });
 export type SessionUsageState = z.infer<typeof sessionUsageStateSchema>;
 
+// ── stats。会话级累计统计（轮/步/输出速度/模型用时/TTFT/工具用时），由 CLI ProductProjection 维护 ──
+// additive 新字段用 .default(0)：旧 CLI 快照解析时自动补 0；旧桌面解析新快照时按非 strict 对象剥离未知键。
+export const conversationStatsStateSchema = z.object({
+  turns: z.number().int().nonnegative(),
+  steps: z.number().int().nonnegative(),
+  decodeTokens: z.number().nonnegative(),
+  decodeDurationMs: z.number().nonnegative(),
+  // 主轮模型请求累计墙钟；冷恢复按持久化消息 time.completed - created 近似推导。
+  modelDurationMs: z.number().nonnegative().default(0),
+  // 首 token 累计与参与平均的请求数；live 取 ModelNetworkStatus.timeToFirstContentMs。
+  ttftMs: z.number().nonnegative().default(0),
+  ttftSteps: z.number().int().nonnegative().default(0),
+  // 工具执行累计墙钟；冷恢复按持久化工具 part 的 time.end - time.start 推导。
+  toolDurationMs: z.number().nonnegative().default(0),
+});
+export type ConversationStatsState = z.infer<typeof conversationStatsStateSchema>;
+
 // ── queue（不持久化，裁决：CLI 进程死亡即丢，客户端对账后由用户决定重发）──
 // editorId 标识单个编辑器实例（每个窗口/标签页一个，sessionStorage 持久）；clientId 同设备多窗口共享，
 // 不能单独作为锁归属。inputOrigin 由 Host 可信注入，只用于展示「桌面 / 手机」。
@@ -578,6 +595,8 @@ export const conversationSnapshotSchema = z.object({
   // 持久化稳定事实供 live 客户端识别一次性提示；旧快照缺字段时不触发。
   modelTransition: sessionModelTransitionSchema.nullable().default(null),
   usage: sessionUsageStateSchema,
+  // optional 仅服务旧快照/旧 CLI 兼容；新投影在首次统计事件或冷恢复种子后携带。
+  stats: conversationStatsStateSchema.optional(),
   queue: queueStateSchema,
   pendingInteractions: z.array(pendingInteractionSchema),
   pendingCommands: z.array(commandStateSummarySchema),

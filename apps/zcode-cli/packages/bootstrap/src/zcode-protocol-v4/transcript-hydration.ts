@@ -46,6 +46,7 @@ import {
   workflowBlockedMetaSchema,
   workflowLaunchMetaSchema,
   workflowNotificationMetaSchema,
+  type ConversationStatsState,
   type ErrorAttribution,
   type WorkflowLaunchMeta,
 } from "@zcode/shared/zcode-protocol-v4";
@@ -199,6 +200,105 @@ function partEndAtMs(part: MessagePart): number | undefined {
     return intervalEndOrStartMs(part.state.time);
   }
   return undefined;
+}
+
+function firstAssistantContentAtMs(message: MessageWithParts): number | undefined {
+  let first: number | undefined;
+  for (const part of message.parts) {
+    let candidate: number | undefined;
+    if (part.type === "reasoning" || part.type === "text") {
+      candidate = finiteTimeMs(part.time?.start);
+    } else if (part.type === "tool" && "time" in part.state) {
+      candidate = finiteTimeMs(part.state.time?.start);
+    }
+    if (candidate !== undefined && (first === undefined || candidate < first)) {
+      first = candidate;
+    }
+  }
+  return first;
+}
+
+/**
+ * 冷恢复会话统计种子：与 live ProductProjection 的轮/步/解码速度/模型用时/TTFT/工具用时口径对齐，
+ * 从 active transcript 计算，避免合成事件零用量占位导致刷新后统计归零。
+ *
+ * 时序口径差异（与 live 对比）：live 模型用时用 ModelNetworkStatus.durationMs、
+ * TTFT 用 timeToFirstContentMs，两者只存在于内存 event store，重启即失；
+ * 持久化侧只有消息时间（created/completed、part time span），因此冷恢复按
+ * `completed - created`（模型用时）与 `首内容 part start - created`（TTFT）近似推导。
+ */
+export function deriveSessionStatsFromMessages(
+  messages: readonly MessageWithParts[],
+): ConversationStatsState {
+  let turns = 0;
+  let steps = 0;
+  let decodeTokens = 0;
+  let decodeDurationMs = 0;
+  let modelDurationMs = 0;
+  let ttftMs = 0;
+  let ttftSteps = 0;
+  let toolDurationMs = 0;
+  for (const message of messages) {
+    if (isRealUserTurnStarter(message) && executionKindOfMessage(message) !== "controlOnly") {
+      turns += 1;
+    }
+    if (
+      message.info.role !== "assistant" ||
+      message.info.summary === true ||
+      isProviderContextOnlyAssistant(message)
+    ) {
+      continue;
+    }
+    steps += 1;
+    const createdAt = messageCreatedAtMs(message);
+    const firstContentAt = firstAssistantContentAtMs(message);
+    const completedAt = finiteTimeMs(message.info.time.completed);
+    // TTFT：消息创建到首个内容 part 的近似首字延迟；缺 created 或首内容时间时跳过，不记样本。
+    if (createdAt !== undefined && firstContentAt !== undefined) {
+      const ttft = Math.max(0, firstContentAt - createdAt);
+      if (ttft > 0) {
+        ttftMs += ttft;
+        ttftSteps += 1;
+      }
+    }
+    // 模型用时：completed - created 近似请求墙钟；与 TTFT/解码口径相加自洽。
+    if (createdAt !== undefined && completedAt !== undefined) {
+      const modelMs = Math.max(0, completedAt - createdAt);
+      if (modelMs > 0) {
+        modelDurationMs += modelMs;
+      }
+    }
+    const outputTokens = message.info.tokens.output;
+    if (firstContentAt === undefined || completedAt === undefined) continue;
+    const decodeMs = Math.max(0, completedAt - firstContentAt);
+    if (decodeMs <= 0) continue;
+    if (Number.isFinite(outputTokens) && outputTokens >= 0) {
+      decodeTokens += outputTokens;
+      decodeDurationMs += decodeMs;
+    }
+    // 工具用时：本条 assistant 消息挂载的工具 part 时间区间之和；
+    // 压缩前的工具随 summary 排除（与步数同一过滤集），running 状态只有 start，差值为 0 自然跳过。
+    for (const part of message.parts) {
+      if (part.type !== "tool" || !("time" in part.state)) continue;
+      const start = finiteTimeMs(part.state.time?.start);
+      const end = intervalEndOrStartMs(part.state.time);
+      if (start === undefined || end === undefined) continue;
+      const toolMs = Math.max(0, end - start);
+      if (toolMs > 0) {
+        toolDurationMs += toolMs;
+      }
+    }
+  }
+  return {
+    turns,
+    steps,
+    decodeTokens,
+    decodeDurationMs,
+    modelDurationMs,
+    ttftMs,
+    ttftSteps,
+    toolDurationMs,
+  };
 }
 
 function messageEndAtMs(message: MessageWithParts): number | undefined {

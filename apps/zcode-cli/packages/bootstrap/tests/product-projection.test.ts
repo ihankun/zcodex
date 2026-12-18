@@ -190,6 +190,153 @@ describe("ProductProjection 黄金测试（L1）", () => {
     expect(conversationSnapshotSchema.parse(snapshot).rows.window).toEqual(snapshot.rows.window);
   });
 
+  it("会话统计累加可见 Agent 轮、主轮步数与解码吞吐输入", () => {
+    const log = new EventLog();
+    const turnId = "turn-stats";
+    log.push(SessionEventType.SessionCreated, { mode: "default", contextWindow: 200_000 });
+    log.push(SessionEventType.TurnStarted, { turnNumber: 1, input: "hi" }, { turnId });
+    // model-only 唤醒与 controlOnly 控制轮不计入“对话轮数”。
+    log.push(
+      SessionEventType.TurnStarted,
+      { turnNumber: 2, input: "", inputVisibility: "model-only" },
+      { turnId: "turn-model-only" },
+    );
+    log.push(
+      SessionEventType.TurnStarted,
+      { turnNumber: 3, input: "/goal x", executionKind: "controlOnly" },
+      { turnId: "turn-control-only" },
+    );
+    log.push(
+      SessionEventType.ModelNetworkStatus,
+      {
+        type: "model_request_completed",
+        requestId: "req-1",
+        providerId: "openai",
+        modelId: "gpt",
+        querySource: "main_turn",
+        durationMs: 2000,
+        timeToFirstContentMs: 500,
+        usage: { inputTokens: 100, outputTokens: 150 },
+      },
+      { turnId },
+    );
+    log.push(
+      SessionEventType.ModelComplete,
+      {
+        content: "done",
+        stopReason: "end_turn",
+        querySource: "main_turn",
+        usage: { inputTokens: 100, outputTokens: 150 },
+      },
+      { turnId },
+    );
+    log.push(
+      SessionEventType.ToolCallResult,
+      { toolCallId: "tool-stats-1", result: { success: true, content: "ok" }, duration: 900 },
+      { turnId },
+    );
+    // sidecar 查询不计步数/吞吐/模型用时。
+    log.push(
+      SessionEventType.ModelNetworkStatus,
+      {
+        type: "model_request_completed",
+        requestId: "req-title",
+        providerId: "openai",
+        modelId: "gpt",
+        querySource: "session_title",
+        durationMs: 500,
+        timeToFirstContentMs: 100,
+        usage: { inputTokens: 10, outputTokens: 20 },
+      },
+      { turnId },
+    );
+    log.push(
+      SessionEventType.ModelComplete,
+      {
+        content: "title",
+        stopReason: "end_turn",
+        querySource: "session_title",
+        usage: { inputTokens: 10, outputTokens: 20 },
+      },
+      { turnId },
+    );
+
+    const snapshot = runAll(log.events).projection.getSnapshot();
+    expect(snapshot.stats).toEqual({
+      turns: 1,
+      steps: 1,
+      decodeTokens: 150,
+      decodeDurationMs: 1500,
+      // 模型用时只计主轮请求墙钟；TTFT 取首字时间；工具用时来自 ToolCallResult.duration。
+      modelDurationMs: 2000,
+      ttftMs: 500,
+      ttftSteps: 1,
+      toolDurationMs: 900,
+    });
+    expect(conversationSnapshotSchema.parse(snapshot).stats).toEqual(snapshot.stats);
+  });
+
+  it("冷恢复 stats 种子不被合成 hydration 事件重复累加", () => {
+    const log = new EventLog();
+    log.push(SessionEventType.SessionCreated, { mode: "default", contextWindow: 200_000 });
+    const started = log.push(
+      SessionEventType.TurnStarted,
+      { turnNumber: 1, input: "history" },
+      { turnId: "hydrate-turn-1" },
+    );
+    const complete = log.push(
+      SessionEventType.ModelComplete,
+      {
+        content: "",
+        stopReason: "end_turn",
+        querySource: "main_turn",
+        usage: { inputTokens: 0, outputTokens: 0 },
+      },
+      { turnId: "hydrate-turn-1" },
+    );
+    const projection = new ProductProjection("session-1", "epoch-1");
+    projection.applyEvent({ ...log.events[0]!, traceId: "hydrate-trace" as TraceId });
+    projection.applyEvent({ ...started, traceId: "hydrate-trace" as TraceId });
+    projection.applyEvent({ ...complete, traceId: "hydrate-trace" as TraceId });
+    projection.seedUsage({
+      contextWindow: {
+        usedTokens: 100,
+        maxTokens: 200_000,
+        autoCompactThresholdTokens: null,
+      },
+      stats: {
+        turns: 2,
+        steps: 3,
+        decodeTokens: 600,
+        decodeDurationMs: 2000,
+        modelDurationMs: 2400,
+        ttftMs: 400,
+        ttftSteps: 2,
+        toolDurationMs: 1500,
+      },
+    });
+
+    const snapshot = projection.getSnapshot();
+    expect(snapshot.stats).toEqual({
+      turns: 2,
+      steps: 3,
+      decodeTokens: 600,
+      decodeDurationMs: 2000,
+      modelDurationMs: 2400,
+      ttftMs: 400,
+      ttftSteps: 2,
+      toolDurationMs: 1500,
+    });
+    projection.applyEvent(
+      log.push(
+        SessionEventType.TurnStarted,
+        { turnNumber: 4, input: "live" },
+        { turnId: "turn-live" },
+      ),
+    );
+    expect(projection.getSnapshot().stats?.turns).toBe(3);
+  });
+
   it("Highspeed turn 终态持久化 CLI 聚合的模型/工具真实耗时", () => {
     const log = new EventLog();
     const turnId = "turn-highspeed-timing";

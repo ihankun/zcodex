@@ -102,6 +102,7 @@ import type {
   ConversationRow,
   ConversationRowTarget,
   ConversationSnapshot,
+  ConversationStatsState,
   CuaAppIdentity,
   GoalState,
   HookExecutionProjection,
@@ -272,7 +273,20 @@ export interface SessionUsageSeed {
     maxTokens: number | null;
   };
   cumulative?: Partial<SessionUsageState["cumulative"]>;
+  /** 冷恢复会话统计种子：轮数、步数、解码 token 与解码时长、模型/工具用时与 TTFT。 */
+  stats?: ConversationStatsState;
 }
+
+const EMPTY_CONVERSATION_STATS: ConversationStatsState = {
+  turns: 0,
+  steps: 0,
+  decodeTokens: 0,
+  decodeDurationMs: 0,
+  modelDurationMs: 0,
+  ttftMs: 0,
+  ttftSteps: 0,
+  toolDurationMs: 0,
+};
 
 interface ContextWindowProjectionState {
   maxTokens: number | null;
@@ -805,6 +819,8 @@ export class ProductProjection {
   // 又避免后续种子覆盖新事件已原子发布的模型能力。
   private configThoughtLevelsTouchedByEvent = false;
   private configModeTouchedByEvent = false;
+  /** 真实事件已经推进过 stats；迟到/重复的冷恢复种子不得覆盖。 */
+  private statsTouchedByEvent = false;
   // assistant 守恒：非运行期拒收的正文流计数（gateway 据此置 stale）。
   private droppedContentStreamEventCount = 0;
   // 读取期 legacy fallback 必须可观测；否则 normalizer 缺字段后仍会退化为“可见但不可寻址”。
@@ -995,6 +1011,10 @@ export class ProductProjection {
   }
 
   seedUsage(seed: SessionUsageSeed): void {
+    // stats 种子同样只填事件尚未触碰的状态；冷恢复合成事件带 HYDRATION_TRACE_ID，不参与累加。
+    if (seed.stats && !this.statsTouchedByEvent) {
+      this.snapshot = { ...this.snapshot, stats: { ...seed.stats } };
+    }
     const current = this.snapshot.usage;
     const currentContextWindow = current.contextWindow;
     if (currentContextWindow) {
@@ -1570,6 +1590,11 @@ export class ProductProjection {
                   this.normalizationDiagnostics.push(...fact.diagnostics);
                   return this.reduce(fact);
                 })();
+    const nextStats = this.advanceStatsForEvent(event);
+    if (nextStats) {
+      this.statsTouchedByEvent = true;
+      reduced.push({ op: "state.updated", patch: { stats: nextStats } });
+    }
     // 只有真实输入已接纳才收起上一轮结束明细；保留权威记录和运行项，供目录与冷恢复使用。
     // Goal/Todo 属于会话常驻状态，不随 Activity 的展示阶段变化。
     const hasNewUserInput = reduced.some(
@@ -1917,6 +1942,7 @@ export class ProductProjection {
     clone.configModelTouchedByEvent = this.configModelTouchedByEvent;
     clone.configThoughtLevelsTouchedByEvent = this.configThoughtLevelsTouchedByEvent;
     clone.configModeTouchedByEvent = this.configModeTouchedByEvent;
+    clone.statsTouchedByEvent = this.statsTouchedByEvent;
     clone.droppedContentStreamEventCount = this.droppedContentStreamEventCount;
     clone.normalizationDiagnostics = [...this.normalizationDiagnostics];
     return clone;
@@ -1969,6 +1995,7 @@ export class ProductProjection {
     this.configModelTouchedByEvent = candidate.configModelTouchedByEvent;
     this.configThoughtLevelsTouchedByEvent = candidate.configThoughtLevelsTouchedByEvent;
     this.configModeTouchedByEvent = candidate.configModeTouchedByEvent;
+    this.statsTouchedByEvent = candidate.statsTouchedByEvent;
     this.droppedContentStreamEventCount = candidate.droppedContentStreamEventCount;
     this.normalizationDiagnostics = candidate.normalizationDiagnostics;
   }
@@ -6102,6 +6129,87 @@ export class ProductProjection {
         },
       },
     ];
+  }
+
+  /**
+   * 会话统计（轮/步/输出速度/模型用时/TTFT/工具用时）的唯一累加入口。
+   * 冷恢复合成事件带 HYDRATION_TRACE_ID，不在这里累加；真实历史由 seedUsage 注入。
+   */
+  private advanceStatsForEvent(event: SessionEvent): ConversationStatsState | null {
+    if (String(event.traceId) === HYDRATION_TRACE_ID) return null;
+    const current = this.snapshot.stats ?? EMPTY_CONVERSATION_STATS;
+    let next: ConversationStatsState | null = null;
+    if (event.type === SessionEventType.TurnStarted) {
+      const payload = event.payload as { executionKind?: string; inputVisibility?: string };
+      if (payload.executionKind !== "controlOnly" && payload.inputVisibility !== "model-only") {
+        next = { ...current, turns: current.turns + 1 };
+      }
+    } else if (event.type === SessionEventType.ModelComplete) {
+      const payload = event.payload as ModelCompletePayload;
+      const isMainTurn =
+        payload.querySource !== undefined
+          ? payload.querySource === "main_turn"
+          : payload.stopReason !== "tool_internal";
+      if (isMainTurn) {
+        next = { ...current, steps: current.steps + 1 };
+      }
+    } else if (event.type === SessionEventType.ModelNetworkStatus) {
+      const payload = event.payload as ModelNetworkStatusPayload;
+      const isMainTurn = payload.querySource === undefined || payload.querySource === "main_turn";
+      if (isMainTurn && payload.type === "model_request_completed") {
+        const tokens = payload.usage?.outputTokens;
+        const duration = payload.durationMs;
+        if (
+          typeof tokens === "number" &&
+          Number.isFinite(tokens) &&
+          tokens >= 0 &&
+          Number.isFinite(duration) &&
+          duration > 0
+        ) {
+          const first = payload.timeToFirstContentMs;
+          const decodeMs =
+            typeof first === "number" && Number.isFinite(first) && first >= 0
+              ? Math.max(0, duration - first)
+              : duration;
+          if (decodeMs > 0) {
+            next = {
+              ...current,
+              decodeTokens: current.decodeTokens + tokens,
+              decodeDurationMs: current.decodeDurationMs + decodeMs,
+            };
+          }
+        }
+        // 模型用时 = 整个请求墙钟；首字时间缺失时不计入 TTFT 平均，避免用 0 拉低均值。
+        if (Number.isFinite(duration) && duration > 0) {
+          const base = next ?? current;
+          next = { ...base, modelDurationMs: base.modelDurationMs + duration };
+          const first = payload.timeToFirstContentMs;
+          if (
+            typeof first === "number" &&
+            Number.isFinite(first) &&
+            first > 0 &&
+            first <= duration
+          ) {
+            const withModel = next;
+            next = {
+              ...withModel,
+              ttftMs: withModel.ttftMs + first,
+              ttftSteps: withModel.ttftSteps + 1,
+            };
+          }
+        }
+      }
+    } else if (event.type === SessionEventType.ToolCallResult) {
+      // 工具用时只统计真实执行完的工具调用（ToolCallError 无 duration）。
+      // 与 onToolCallResult 同一验收边界：stop 后迟到的 ghost 结果不改变投影，也不计入统计。
+      if (this.isMirroredSubagentToolEvent(event) || !this.isRunning()) return null;
+      const payload = event.payload as { duration?: number };
+      const duration = payload.duration;
+      if (typeof duration === "number" && Number.isFinite(duration) && duration > 0) {
+        next = { ...current, toolDurationMs: current.toolDurationMs + duration };
+      }
+    }
+    return next;
   }
 
   private onModelComplete(event: SessionEvent): ConversationDelta[] {

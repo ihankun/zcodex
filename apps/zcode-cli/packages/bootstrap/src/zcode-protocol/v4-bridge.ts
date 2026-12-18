@@ -48,6 +48,7 @@ import {
   loadPersistedConversationMaterialization,
   mergeColdConversationEvents,
 } from "../zcode-protocol-v4/cold-event-merge.js";
+import { deriveSessionStatsFromMessages } from "../zcode-protocol-v4/transcript-hydration.js";
 import { lookupGlobalCreateSessionCommand } from "../zcode-protocol-v4/create-session-command-fact.js";
 import type {
   V4CommandCoreHost,
@@ -140,9 +141,19 @@ function normalizeStoredTitleSource(
 function sessionUsageSeedFromRuntimeContextUsage(
   contextUsage: ZCodeSessionContextUsage | undefined,
   contextWindowOverride?: number,
+  stats?: SessionUsageSeed["stats"],
 ): SessionUsageSeed | null {
   if (!contextUsage || contextUsage.used <= 0) {
-    return null;
+    return stats
+      ? {
+          contextWindow: {
+            usedTokens: 0,
+            maxTokens: contextWindowOverride ?? null,
+            autoCompactThresholdTokens: null,
+          },
+          stats,
+        }
+      : null;
   }
   return {
     contextWindow: {
@@ -152,6 +163,7 @@ function sessionUsageSeedFromRuntimeContextUsage(
       ...(contextUsage.cache ? { cache: contextUsage.cache } : {}),
       ...(contextUsage.breakdown ? { breakdown: contextUsage.breakdown } : {}),
     },
+    ...(stats ? { stats } : {}),
   };
 }
 
@@ -1944,6 +1956,7 @@ export function createConversationV4Gateway(
       return sessionUsageSeedFromRuntimeContextUsage(
         contextUsage,
         resolveSessionModelContextWindow(context, record),
+        persistedMessages ? deriveSessionStatsFromMessages(persistedMessages) : undefined,
       );
     },
     // ── sessions-index hooks（workspace 分桶 + 冷启动 store 种子）──────────
@@ -2285,6 +2298,7 @@ export function createConversationV4Gateway(
       const usageSeed = sessionUsageSeedFromRuntimeContextUsage(
         await readSessionContextUsage(context, sessionId, source.messages),
         contextWindow,
+        deriveSessionStatsFromMessages(source.messages),
       );
       const merged = mergeColdConversationEvents({
         contextWindow,
