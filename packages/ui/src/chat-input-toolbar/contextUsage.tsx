@@ -342,7 +342,7 @@ function buildSessionStatsDialogRows(
  * 只读展示 ProductProjection 下发的 stats 与当前上下文用量；均无有效数据时不占位。
  * - activity pill：有任一弹窗行（模型/工具用时、TTFT、TPS）时可点击弹出「会话统计」面板。
  * - usage pill：点击打开既有的上下文容量面板（open owner 在 ConversationComposer）。
- * - quotaBalance：余量 pill 槽位（ChatQuotaBalancePill），与轮/步统计独立、草稿态也可显示。
+ * - quotaBalance：余量 pill 槽位（ChatQuotaBalancePill），仅在 activity/usage 至少一段可见时随统计行展示。
  */
 export function ChatSessionStats({
   stats,
@@ -471,7 +471,9 @@ export function ChatSessionStats({
             { id: "chat.sessionStats.cacheHit" },
             { percent: cacheHitRateLabel },
           )}`;
-  if (activityPill === null && usageLabel === null && quotaBalance == null) return null;
+  // 空会话（无步数且无有效上下文用量）整行隐藏，余量 pill 不单独露出，
+  // 与 activity/usage pill 同门槛，避免新建对话时只显示「余量」显得突兀。
+  if (activityPill === null && usageLabel === null) return null;
   return (
     <div
       data-testid="composer-session-stats"

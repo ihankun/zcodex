@@ -10,12 +10,12 @@
 
 1. **activity pill（轮/步/速度）**：点击弹出「会话统计」面板——标题行 `会话统计 | N 轮 N 步`，行内容为模型用时、工具用时（>0 才显示）、首 token 平均（TTFT）（有样本才显示）、输出速度（TPS）。没有任何弹窗行时保持静态 pill。
 2. **usage pill（token 总量/缓存命中）**：点击打开既有的上下文容量面板（单实例受控 open，owner 为 ConversationComposer；工具栏触发器 hover 行为不变）。
-3. **余量 pill**：GLM Coding Plan 显示 5h 窗口剩余百分比（缺 5h 回退周档）；Start Plan 显示剩余比例最低额度桶；第三方 provider 金额优先级同 ProviderBalanceRows（窗口余量优先，取 rolling → 周 → 月），金额类显示余额（服务端原样金额字符串）。点击弹出独立面板 = 原 Context 面板的三段余量组件原样复用；**上下文容量面板不再显示余量**。无任何余量来源时隐藏（`has*` 的 onAccess 首查兜底仍然显示 pill，值为 `--`）。
+3. **余量 pill**：GLM Coding Plan 显示 5h 窗口剩余百分比（缺 5h 回退周档）；Start Plan 显示剩余比例最低额度桶；第三方 provider 金额优先级同 ProviderBalanceRows（窗口余量优先，取 rolling → 周 → 月），金额类显示余额（服务端原样金额字符串）。点击弹出独立面板 = 原 Context 面板的三段余量组件原样复用；**上下文容量面板不再显示余量**。无任何余量来源时隐藏（`has*` 的 onAccess 首查兜底仍然显示 pill，值为 `--`）。**余量 pill 与 activity/usage pill 同门槛**：只在会话已有统计或有效上下文用量时随统计行出现，空会话（点击新建/草稿态）不单独展示余量 pill。
 
 - 形式参考 DSH 的 activity / usage pills：`{turns} 轮 {steps} 步 · {tok/s} tok/s` 与 `{tokens} tok · 缓存命中 {percent}%`，分别前置 gauge / database / wallet 图标，使用 `text-ui-sm` 与 `tabular-nums`，桌面/手机布局均保持在输入框下方居中且不产生横向溢出（390px 下 `flex-wrap` 兜底）。
 - 会话统计来自权威投影，上下文总量取 `snapshot.usage.contextWindow.usedTokens`，缓存命中率取 `contextWindow.cache.hitRate`；缓存面板的 78% 展示阈值不适用于底部 pill，命中率 0% 也直接显示；缺少缓存数据时仅显示 token 总量。
 - 数据来自会话权威投影，不从当前尾部窗口行或滚动加载页面前端估算；翻页、重载、冷恢复后结果稳定。
-- 没有可展示步骤或有效上下文用量时隐藏对应分段；所有分段都为空时不占位；只有步数但没有有效速度时仍显示 `轮 / 步`。
+- 没有可展示步骤或有效上下文用量时隐藏对应分段；activity 与 usage 分段都不可用时整行不占位（余量 pill 也不显示，即使余量来源可用）；只有步数但没有有效速度时仍显示 `轮 / 步`。
 - 底部统计行已接管 composer 底部留白：统计行存在时取消 dock 的 `pb-4`，由统计行自身保留 4px 底部间距，避免页面最下方多出一条空白行。
 
 ## 非目标
@@ -74,7 +74,7 @@ ConversationComposer ──> ChatSessionStats（输入框下方展示）
 2. 点击 activity pill 弹出会话统计面板并显示模型用时/工具用时（有则显示）/TTFT（有样本才显示）/TPS 行；全部无计时数据时 pill 为静态。
 3. 点击 usage pill 打开既有上下文容量面板（内容只含容量/来源占比/缓存命中率，无余量段）；Esc、点击外部或再次点击 pill 关闭。
 4. 余量 pill：GLM 显示 `余量 {5h 剩余%}`（缺 5h 回退周档）、Start Plan 显示剩余最低桶、金额类显示 `余额 {amount}`；点击弹出的面板完整呈现原余量组件（含重置/撒花/刷新），上下文容量面板中不再出现余量；无余量来源时 pill 隐藏（onAccess 首查兜底除外，显示 `--`）。
-5. 多轮/多步会话随事件更新；未开始时隐藏；冷恢复/刷新后各统计保持一致。
+5. 多轮/多步会话随事件更新；未开始时隐藏；冷恢复/刷新后各统计保持一致。空会话（无步数且无有效上下文用量）即使余量来源可用，余量 pill 也隐藏，不渲染统计行。
 6. 统计行位于 composer 输入区域下方，与输入框水平居中；390px 宽度下不横向溢出；统计行存在时页面底部不再保留额外的 16px dock 留白。
 7. 现有队列/状态胶囊、发送按钮和移动端布局行为不变。
 8. 持久化种子和 live 事件不会重复累计；hydration 合成事件不污染统计。

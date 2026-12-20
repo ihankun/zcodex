@@ -149,10 +149,16 @@ for (const [width, locale, theme] of [
         await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
         true,
       );
-      await page.goto(`${origin}fixture?${new URLSearchParams({ locale, theme, stats: "empty" })}`);
-      await page.waitForFunction(
-        () => !document.querySelector('[data-testid="composer-session-stats"]'),
+      await page.goto(
+        `${origin}fixture?${new URLSearchParams({ locale, theme, stats: "empty", quota: "1" })}`,
       );
+      await page.waitForFunction(
+        () =>
+          document.querySelector("main") !== null &&
+          !document.querySelector('[data-testid="composer-session-stats"]'),
+      );
+      // 空会话即使余量来源可用也不单独显示余量 pill。
+      assert.equal(await page.locator('[data-composer-stat="quota"]').count(), 0);
     } finally {
       await page.close();
     }
