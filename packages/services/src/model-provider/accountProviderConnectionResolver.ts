@@ -104,6 +104,14 @@ export interface AccountProviderConnectionResolverOptions {
       readonly login?: string;
     }>;
   };
+  /** Google AI Ultra 套餐 Google OAuth 登录 Provider 的账号事实；未装配时 fail-closed。 */
+  readonly googleAiPlanAccount?: {
+    getStatus(): Promise<{
+      readonly availability: "available" | "unavailable";
+      readonly unavailableReason?: AccountProviderUnavailableReason;
+      readonly email?: string;
+    }>;
+  };
 }
 
 export interface CodingPlanFamilyAvailabilityResolverOptions {
@@ -489,6 +497,34 @@ export function createAccountProviderConnectionResolver(
             providerId,
             status: "available",
             ...(status.login ? { connectionKey: status.login } : {}),
+            current: true,
+          });
+          continue;
+        }
+        connections.push({
+          providerId,
+          status: "unavailable",
+          unavailableReason: status.unavailableReason ?? "not-authenticated",
+        });
+      }
+    }
+
+    // Google AI Ultra 套餐只看 Host OAuth 凭据；失效时撤回模型。
+    const googleAiPlanProviders = configuredProviders
+      .entries()
+      .filter(([, config]) => config.access?.type === "google-ai-plan-account");
+    if (googleAiPlanProviders.length > 0) {
+      const status = await options.googleAiPlanAccount?.getStatus();
+      for (const [providerId] of googleAiPlanProviders) {
+        if (!status) {
+          connections.push({ providerId, status: "unknown" });
+          continue;
+        }
+        if (status.availability === "available") {
+          connections.push({
+            providerId,
+            status: "available",
+            ...(status.email ? { connectionKey: status.email } : {}),
             current: true,
           });
           continue;

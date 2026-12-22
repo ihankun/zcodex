@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "revision": 59,
+  "revision": 60,
   "config": {
     "providerConfigRules": {
       "templateRules": [
@@ -938,6 +938,34 @@
               "gemini-4-neon",
               "gemini-4-hydrogen",
               "gemini-4-argon"
+            ],
+            "logo": {
+              "type": "builtin",
+              "key": "google"
+            }
+          }
+        },
+        {
+          "templateId": "google-ai-plan-account",
+          "templateNameMap": {
+            "zh-CN": "Google AI Ultra",
+            "en-US": "Google AI Ultra"
+          },
+          "config": {
+            "access": {
+              "type": "google-ai-plan-account"
+            },
+            "api": {
+              "type": "google-interactions",
+              "baseUrl": "https://generativelanguage.googleapis.com/v1beta"
+            },
+            "builtinModelIds": [
+              "gemini-helium",
+              "gemini-4-hydrogen",
+              "gemini-4-neon",
+              "gemini-4-carbon",
+              "gemini-3.5-flash-lite",
+              "gemini-flash-lite-latest"
             ],
             "logo": {
               "type": "builtin",
@@ -10152,7 +10180,217 @@
             }
           }
         }
-      ],
+,
+        {
+          "templateId": "google-ai-plan-account",
+          "modelId": "gemini-helium",
+          "config": {
+            "enabled": true,
+            "properties": {
+              "contextWindow": 1048576,
+              "inputFormat": {
+                "supportsText": true,
+                "supportsImage": true,
+                "supportsVideo": true,
+                "supportsAudio": true,
+                "supportsPdf": true
+              },
+              "outputFormat": {
+                "supportsText": true
+              },
+              "supportsToolCall": true,
+              "supportsJsonSchemaOutput": true,
+              "supportsNativeWebSearch": false,
+              "supportsMidConversationSystem": false,
+              "requiresMfjsToolSchema": false
+            },
+            "optionSpecs": {
+              "reasoningLevel": {
+                "values": ["minimal", "low", "medium", "high", "xhigh"],
+                "map": "{\n  \"generation_config\": {\n    \"thinking_level\": reasoningLevel,\n    \"thinking_summaries\": \"auto\"\n  }\n}"
+              },
+              "maxOutputTokens": {
+                "max": 65536,
+                "map": "{\"generation_config\": {\"max_output_tokens\": maxOutputTokens}}"
+              }
+            }
+          }
+        },
+        {
+          "templateId": "google-ai-plan-account",
+          "modelId": "gemini-4-hydrogen",
+          "config": {
+            "enabled": true,
+            "properties": {
+              "contextWindow": 1048576,
+              "inputFormat": {
+                "supportsText": true,
+                "supportsImage": true,
+                "supportsVideo": true,
+                "supportsAudio": true,
+                "supportsPdf": true
+              },
+              "outputFormat": {
+                "supportsText": true
+              },
+              "supportsToolCall": true,
+              "supportsJsonSchemaOutput": true,
+              "supportsNativeWebSearch": false,
+              "supportsMidConversationSystem": false,
+              "requiresMfjsToolSchema": false
+            },
+            "optionSpecs": {
+              "reasoningLevel": {
+                "values": ["low", "medium", "high", "xhigh"],
+                "map": "{\n  \"generation_config\": {\n    \"thinking_level\": reasoningLevel,\n    \"thinking_summaries\": \"auto\"\n  }\n}"
+              },
+              "maxOutputTokens": {
+                "max": 65536,
+                "map": "{\"generation_config\": {\"max_output_tokens\": maxOutputTokens}}"
+              }
+            }
+          }
+        },
+        {
+          "templateId": "google-ai-plan-account",
+          "modelId": "gemini-4-neon",
+          "config": {
+            "enabled": true,
+            "properties": {
+              "contextWindow": 1048576,
+              "inputFormat": {
+                "supportsText": true,
+                "supportsImage": true,
+                "supportsVideo": true,
+                "supportsAudio": true,
+                "supportsPdf": true
+              },
+              "outputFormat": {
+                "supportsText": true
+              },
+              "supportsToolCall": true,
+              "supportsJsonSchemaOutput": true,
+              "supportsNativeWebSearch": false,
+              "supportsMidConversationSystem": false,
+              "requiresMfjsToolSchema": false
+            },
+            "optionSpecs": {
+              "reasoningLevel": {
+                "values": ["low", "medium", "high", "xhigh"],
+                "map": "{\n  \"generation_config\": {\n    \"thinking_level\": reasoningLevel,\n    \"thinking_summaries\": \"auto\"\n  }\n}"
+              },
+              "maxOutputTokens": {
+                "max": 65536,
+                "map": "{\"generation_config\": {\"max_output_tokens\": maxOutputTokens}}"
+              }
+            }
+          }
+        },
+        {
+          "templateId": "google-ai-plan-account",
+          "modelId": "gemini-4-carbon",
+          "config": {
+            "enabled": true,
+            "properties": {
+              "contextWindow": 1048576,
+              "inputFormat": {
+                "supportsText": true,
+                "supportsImage": true,
+                "supportsVideo": true,
+                "supportsAudio": true,
+                "supportsPdf": true
+              },
+              "outputFormat": {
+                "supportsText": true
+              },
+              "supportsToolCall": true,
+              "supportsJsonSchemaOutput": true,
+              "supportsNativeWebSearch": false,
+              "supportsMidConversationSystem": false,
+              "requiresMfjsToolSchema": false
+            },
+            "optionSpecs": {
+              "reasoningLevel": {
+                "values": ["low", "medium", "high"],
+                "map": "{\n  \"generation_config\": {\n    \"thinking_level\": reasoningLevel,\n    \"thinking_summaries\": \"auto\"\n  }\n}"
+              },
+              "maxOutputTokens": {
+                "max": 65536,
+                "map": "{\"generation_config\": {\"max_output_tokens\": maxOutputTokens}}"
+              }
+            }
+          }
+        },
+        {
+          "templateId": "google-ai-plan-account",
+          "modelId": "gemini-3.5-flash-lite",
+          "config": {
+            "enabled": true,
+            "properties": {
+              "contextWindow": 1048576,
+              "inputFormat": {
+                "supportsText": true,
+                "supportsImage": true,
+                "supportsVideo": true,
+                "supportsAudio": true,
+                "supportsPdf": true
+              },
+              "outputFormat": {
+                "supportsText": true
+              },
+              "supportsToolCall": true,
+              "supportsJsonSchemaOutput": true,
+              "supportsNativeWebSearch": false,
+              "supportsMidConversationSystem": false,
+              "requiresMfjsToolSchema": false
+            },
+            "optionSpecs": {
+              "reasoningLevel": {
+                "values": ["minimal", "low", "medium", "high"],
+                "map": "{\n  \"generation_config\": {\n    \"thinking_level\": reasoningLevel,\n    \"thinking_summaries\": \"auto\"\n  }\n}"
+              },
+              "maxOutputTokens": {
+                "max": 65536,
+                "map": "{\"generation_config\": {\"max_output_tokens\": maxOutputTokens}}"
+              }
+            }
+          }
+        },
+        {
+          "templateId": "google-ai-plan-account",
+          "modelId": "gemini-flash-lite-latest",
+          "config": {
+            "enabled": true,
+            "properties": {
+              "contextWindow": 1048576,
+              "inputFormat": {
+                "supportsText": true,
+                "supportsImage": true,
+                "supportsVideo": true,
+                "supportsAudio": true,
+                "supportsPdf": true
+              },
+              "outputFormat": {
+                "supportsText": true
+              },
+              "supportsToolCall": true,
+              "supportsJsonSchemaOutput": true,
+              "supportsNativeWebSearch": false,
+              "supportsMidConversationSystem": false,
+              "requiresMfjsToolSchema": false
+            },
+            "optionSpecs": {
+              "reasoningLevel": {
+                "values": ["minimal", "low", "medium", "high"],
+                "map": "{\n  \"generation_config\": {\n    \"thinking_level\": reasoningLevel,\n    \"thinking_summaries\": \"auto\"\n  }\n}"
+              },
+              "maxOutputTokens": {
+                "max": 65536,
+                "map": "{\"generation_config\": {\"max_output_tokens\": maxOutputTokens}}"
+              }
+            }
+          }
+        }      ],
       "builtinProviderModelRules": [
         {
           "providerId": "account:zai-individual-coding-plan",

@@ -24,6 +24,7 @@ import {
   ProviderConnectionSection,
   ProviderAnthropicAccountSection,
   ProviderGithubCopilotAccountSection,
+  ProviderGoogleAiPlanAccountSection,
   ProviderModelsSection,
   ProviderDeepseekAccountSection,
   ProviderOpenaiAccountSection,
@@ -757,6 +758,7 @@ export function InlineEditableProviderCard({
   const isOpenaiAccountProvider = provider.config.access?.type === "openai-account";
   const isAnthropicAccountProvider = provider.config.access?.type === "anthropic-account";
   const isGithubCopilotAccountProvider = provider.config.access?.type === "github-copilot-account";
+  const isGoogleAiPlanAccountProvider = provider.config.access?.type === "google-ai-plan-account";
   const isApiKeyProvider = isApiKeyAccess(provider.config.access);
   const effectiveHeaderVisible = headerVisible && statusSection === undefined;
 
@@ -823,7 +825,8 @@ export function InlineEditableProviderCard({
         isDeepseekAccountProvider ||
         isOpenaiAccountProvider ||
         isAnthropicAccountProvider ||
-        isGithubCopilotAccountProvider ? null : (
+        isGithubCopilotAccountProvider ||
+        isGoogleAiPlanAccountProvider ? null : (
           <ProviderConnectionSection
             provider={provider}
             readOnly={readOnlyEndpoints}
@@ -851,6 +854,8 @@ export function InlineEditableProviderCard({
           <ProviderAnthropicAccountSection providerId={provider.providerId} />
         ) : provider.config.access?.type === "github-copilot-account" ? (
           <ProviderGithubCopilotAccountSection providerId={provider.providerId} />
+        ) : provider.config.access?.type === "google-ai-plan-account" ? (
+          <ProviderGoogleAiPlanAccountSection providerId={provider.providerId} />
         ) : isApiKeyProvider ? (
           <ProviderApiKeySection
             apiKeyValue={apiKeyValue}

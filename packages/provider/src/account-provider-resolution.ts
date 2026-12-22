@@ -2,6 +2,7 @@ import {
   AnthropicAccountAccessConfig,
   DeepseekAccountAccessConfig,
   GithubCopilotAccountAccessConfig,
+  GoogleAiPlanAccountAccessConfig,
   OpenaiAccountAccessConfig,
   OpencodeAccountAccessConfig,
   ProviderConfig,
@@ -105,7 +106,8 @@ export function createAccountProviderConfigResolver(
             access?.type === "deepseek-account" ||
             access?.type === "openai-account" ||
             access?.type === "anthropic-account" ||
-            access?.type === "github-copilot-account") &&
+            access?.type === "github-copilot-account" ||
+            access?.type === "google-ai-plan-account") &&
           access.entitled === true,
         ...(unavailableReason === undefined ? {} : { unavailableReason }),
         ...(connection.current === undefined ? {} : { current: connection.current }),
@@ -192,7 +194,8 @@ type AccountAccessConfig = Extract<
       | "deepseek-account"
       | "openai-account"
       | "anthropic-account"
-      | "github-copilot-account";
+      | "github-copilot-account"
+      | "google-ai-plan-account";
   }
 >;
 
@@ -205,7 +208,8 @@ function isAccountAccess(
     access?.type === "deepseek-account" ||
     access?.type === "openai-account" ||
     access?.type === "anthropic-account" ||
-    access?.type === "github-copilot-account"
+    access?.type === "github-copilot-account" ||
+    access?.type === "google-ai-plan-account"
   );
 }
 
@@ -225,7 +229,9 @@ function createEntitlementOverlay(
               ? new AnthropicAccountAccessConfig({ entitled })
               : accessType === "github-copilot-account"
                 ? new GithubCopilotAccountAccessConfig({ entitled })
-                : new ZhipuAccountAccessConfig({ entitled }),
+                : accessType === "google-ai-plan-account"
+                  ? new GoogleAiPlanAccountAccessConfig({ entitled })
+                  : new ZhipuAccountAccessConfig({ entitled }),
   });
 }
 

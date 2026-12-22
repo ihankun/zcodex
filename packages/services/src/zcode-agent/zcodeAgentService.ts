@@ -1181,6 +1181,10 @@ interface CreateZCodeAgentServiceBaseOptions extends Omit<
   resolveGithubCopilotAccountRequestAuth?: (
     providerId: string,
   ) => Promise<AccountRequestAuthMaterial | undefined>;
+  /** Google AI Ultra 套餐 Google OAuth 登录 Provider 的请求期凭据解析。 */
+  resolveGoogleAiPlanAccountRequestAuth?: (
+    providerId: string,
+  ) => Promise<AccountRequestAuthMaterial | undefined>;
   /** Desktop Host 请求 Main 登记 Agent 已授权的精确本地视频路径。 */
   authorizeLocalMediaPreviewPath?: (path: string) => Promise<string>;
   modelSelectionReadinessSource?: ModelSelectionReadinessSource;
@@ -1768,6 +1772,7 @@ export function createZCodeAgentService(
   const resolveOpenaiAccountRequestAuth = options?.resolveOpenaiAccountRequestAuth;
   const resolveAnthropicAccountRequestAuth = options?.resolveAnthropicAccountRequestAuth;
   const resolveGithubCopilotAccountRequestAuth = options?.resolveGithubCopilotAccountRequestAuth;
+  const resolveGoogleAiPlanAccountRequestAuth = options?.resolveGoogleAiPlanAccountRequestAuth;
   const accountProviderConfigSource = options?.accountProviderConfigSource;
   const modelSelectionReadinessSource = options?.modelSelectionReadinessSource;
   const sessionRuntimePreferencesAuthority = options?.sessionRuntimePreferencesAuthority ?? "local";
@@ -1861,6 +1866,12 @@ export function createZCodeAgentService(
         throw new Error("GitHub Copilot account request auth resolver is unavailable");
       }
       return resolveGithubCopilotAccountRequestAuth(request.providerId);
+    }
+    if (request.googleAiPlanAccount) {
+      if (!resolveGoogleAiPlanAccountRequestAuth) {
+        throw new Error("Google AI Ultra account request auth resolver is unavailable");
+      }
+      return resolveGoogleAiPlanAccountRequestAuth(request.providerId);
     }
     if (!request.accountAccess || !accountRequestAuthService) {
       return undefined;
@@ -1973,6 +1984,7 @@ export function createZCodeAgentService(
         pending.request.openaiAccount ||
         pending.request.anthropicAccount ||
         pending.request.githubCopilotAccount ||
+        pending.request.googleAiPlanAccount ||
         (accountRequestAuthService &&
           access &&
           !requiresRequestVerification(access, pending.request.requestVerificationConfig))

@@ -12,7 +12,8 @@ Status: `ready-for-agent`（配置与协议实现）；真实 API 验证分入�
 1. 解除 Google 原生协议的暂缓，新增 `google-interactions` 与 `google-generative-ai` 两个 `api.type`，并新增
    `@ai-sdk/google` 依赖和 OpenCode Go 新路径的会话 Header 接线。Vertex 与云凭据继续暂缓。
 2. 官方只建**一个** `google` 模板，使用 Google 推荐的 Interactions。OpenCode Go / Zen 只提供 generateContent
-   入口，各建一个 Google 协议模板。
+   入口，各建一个 Google 协议模板。（2026-12-22 另增 Google AI Ultra 套餐账户模板 `google-ai-plan-account`，API Key
+   协议模板仍只有 `google` 一个，见 [Google AI Ultra 套餐账户 Provider](../specs/google-ai-plan-account-provider.md)。）
 3. 内置模型只放 Gemini 4（元素周期表命名）。Gemini 3.x 与 2.5 不内置；Gemini 2.5 Pro / Flash 自 2026-12-01 起
    已由 Google 路由到其他模型。
 4. OpenRouter 不提供 Google 原生协议，在已有 `openrouter` 模板（`anthropic-messages`）中新增 Gemini 4 成员。

@@ -54,7 +54,8 @@ export function ModelRowInput({
     providerAccess?.type === "deepseek-account" ||
     providerAccess?.type === "openai-account" ||
     providerAccess?.type === "anthropic-account" ||
-    providerAccess?.type === "github-copilot-account";
+    providerAccess?.type === "github-copilot-account" ||
+    providerAccess?.type === "google-ai-plan-account";
   const [isTesting, setIsTesting] = useState(false);
   const [metadataDialogOpen, setMetadataDialogOpen] = useState(false);
   const [metadataSaving, setMetadataSaving] = useState(false);

@@ -1,4 +1,4 @@
-const MODEL_AUTH_HEADER_NAMES = new Set(["authorization", "x-api-key"]);
+const MODEL_AUTH_HEADER_NAMES = new Set(["authorization", "x-api-key", "x-goog-api-key"]);
 export const MODEL_QUERY_SOURCE_HEADER = "x-zcode-query-source";
 /** 会话能力标签（docs/design/v2/model/session-features-header.md）。 */
 export const MODEL_SESSION_FEATURES_HEADER = "x-zcode-session-features";

@@ -20,6 +20,7 @@ export function createRefreshRuntimeHeadersBeforeModelAttempt(
       openaiAccount?: { readonly method: OpenaiAccountMethod };
       anthropicAccount?: true;
       githubCopilotAccount?: true;
+      googleAiPlanAccount?: true;
       expectedAccountScope?: string;
       rejectedProjectTokenFingerprint?: string;
       attempt: number;
@@ -56,6 +57,7 @@ export function createRefreshRuntimeHeadersBeforeModelAttempt(
       openaiAccount: attemptInput.openaiAccount,
       anthropicAccount: attemptInput.anthropicAccount,
       githubCopilotAccount: attemptInput.githubCopilotAccount,
+      googleAiPlanAccount: attemptInput.googleAiPlanAccount,
       expectedAccountScope: attemptInput.expectedAccountScope,
       rejectedProjectTokenFingerprint: attemptInput.rejectedProjectTokenFingerprint,
       abortSignal: attemptInput.abortSignal ?? input.abortSignal,

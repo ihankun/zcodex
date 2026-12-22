@@ -65,7 +65,7 @@ function compareVendorGroups(a: ProviderTemplateVendorGroup, b: ProviderTemplate
 
 function resolveTemplateAccountKind(
   template: ProviderTemplate,
-): "opencode" | "deepseek" | "openai" | "anthropic" | "github-copilot" | null {
+): "opencode" | "deepseek" | "openai" | "anthropic" | "github-copilot" | "google-ai-plan" | null {
   const accessType = template.config.access?.type;
   return accessType === "opencode-account"
     ? "opencode"
@@ -77,7 +77,9 @@ function resolveTemplateAccountKind(
           ? "anthropic"
           : accessType === "github-copilot-account"
             ? "github-copilot"
-            : null;
+            : accessType === "google-ai-plan-account"
+              ? "google-ai-plan"
+              : null;
 }
 
 function resolveTemplateOpenaiMethod(template: ProviderTemplate): OpenaiAccountMethod | null {
@@ -240,6 +242,7 @@ export function ProviderTemplatePicker({
   onConnectOpenai,
   onConnectAnthropic,
   onConnectGithubCopilot,
+  onConnectGoogleAiPlan,
   creating,
 }: {
   templates: ProviderSettingsView["providerTemplates"];
@@ -258,6 +261,8 @@ export function ProviderTemplatePicker({
   onConnectAnthropic?: (templateId: string) => void;
   /** GitHub Copilot 设备码登录模板：先授权，成功后再创建 Provider。 */
   onConnectGithubCopilot?: (templateId: string) => void;
+  /** Google AI Ultra 套餐 Google OAuth 登录模板：先授权，成功后再创建 Provider。 */
+  onConnectGoogleAiPlan?: (templateId: string) => void;
   creating: boolean;
 }) {
   const { intl, locale } = useZCodeIntl();
@@ -318,6 +323,11 @@ export function ProviderTemplatePicker({
         id: "settings.modelProvider.githubCopilotAccount.browserLogin",
       });
     }
+    if (accountKind === "google-ai-plan") {
+      return intl.formatMessage({
+        id: "settings.modelProvider.googleAiPlanAccount.loginDescription",
+      });
+    }
     return undefined;
   };
   const createWithFeedback = async (create: () => Promise<void>) => {
@@ -364,6 +374,10 @@ export function ProviderTemplatePicker({
     }
     if (accountKind === "github-copilot" && onConnectGithubCopilot) {
       onConnectGithubCopilot(template.templateId);
+      return;
+    }
+    if (accountKind === "google-ai-plan" && onConnectGoogleAiPlan) {
+      onConnectGoogleAiPlan(template.templateId);
       return;
     }
     void createWithFeedback(() => onCreateFromTemplate(template.templateId));

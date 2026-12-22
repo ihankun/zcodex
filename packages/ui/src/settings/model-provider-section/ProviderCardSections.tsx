@@ -1611,6 +1611,251 @@ export function ProviderAnthropicAccountSection({ providerId }: { providerId: st
   );
 }
 
+/** Google AI Ultra 账户区块：Google OAuth/DPoP 由 Host 完成，卡片只展示状态与登录入口。 */
+export function ProviderGoogleAiPlanAccountSection({ providerId }: { providerId: string }) {
+  const { intl, locale } = useZCodeIntl();
+  const { providerSettingsService } = useServices();
+  const platform = usePlatform();
+  const [status, setStatus] = useState<{
+    connected: boolean;
+    availability: "available" | "unavailable";
+    unavailableReason?: string;
+    email?: string;
+    modelCount: number;
+  } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [login, setLogin] = useState<{ authorizeUrl: string } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const providerLocale = locale.toLowerCase().startsWith("zh") ? "zh-CN" : "en-US";
+
+  const refreshStatus = useCallback(async () => {
+    const read = providerSettingsService.getGoogleAiPlanAccountStatus;
+    if (!read) return;
+    try {
+      setStatus(await read());
+    } catch (readError) {
+      logger.warn("[ProviderCardSections] 读取 Google AI Ultra 账户状态失败", readError);
+    }
+  }, [providerSettingsService]);
+
+  useEffect(() => {
+    void refreshStatus();
+  }, [refreshStatus, providerId]);
+
+  useEffect(() => {
+    const subscription = providerSettingsService.onDidChange(() => {
+      void refreshStatus();
+    });
+    return () => subscription.dispose();
+  }, [providerSettingsService, refreshStatus]);
+
+  useEffect(() => {
+    if (!login) return;
+    const pollLogin = providerSettingsService.pollGoogleAiPlanLogin;
+    if (!pollLogin) return;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const poll = async () => {
+      try {
+        const result = await pollLogin();
+        if (cancelled) return;
+        if (result.status === "pending") {
+          timer = setTimeout(poll, 1_000);
+          return;
+        }
+        setLogin(null);
+        if (result.status === "success") {
+          await refreshStatus();
+          return;
+        }
+        setError(
+          result.status === "expired"
+            ? intl.formatMessage({ id: "settings.modelProvider.googleAiPlanLogin.expired" })
+            : result.status === "denied"
+              ? intl.formatMessage({ id: "settings.modelProvider.googleAiPlanLogin.denied" })
+              : result.status === "cancelled"
+                ? intl.formatMessage({ id: "settings.modelProvider.googleAiPlanLogin.cancelled" })
+                : (result.message ??
+                  intl.formatMessage({
+                    id: "settings.modelProvider.googleAiPlanLogin.genericError",
+                  })),
+        );
+      } catch (pollError) {
+        if (cancelled) return;
+        logger.error("[ProviderCardSections] Google AI Ultra 登录轮询失败", pollError);
+        setLogin(null);
+        setError(
+          intl.formatMessage(
+            { id: "settings.modelProvider.googleAiPlanLogin.error" },
+            { error: pollError instanceof Error ? pollError.message : String(pollError) },
+          ),
+        );
+      }
+    };
+    timer = setTimeout(poll, 1_000);
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, [login, providerSettingsService, refreshStatus, intl]);
+
+  const startLogin = async () => {
+    const beginLogin = providerSettingsService.beginGoogleAiPlanLogin;
+    if (!beginLogin) {
+      setError(
+        intl.formatMessage({ id: "settings.modelProvider.googleAiPlanAccount.unsupported" }),
+      );
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await beginLogin({ force: true, locale: providerLocale });
+      if (result.status === "already-connected") {
+        await refreshStatus();
+        return;
+      }
+      if (!result.authorizeUrl) {
+        setError(
+          intl.formatMessage({ id: "settings.modelProvider.googleAiPlanLogin.invalidResponse" }),
+        );
+        return;
+      }
+      setLogin({ authorizeUrl: result.authorizeUrl });
+      platform.openExternal(result.authorizeUrl);
+    } catch (loginError) {
+      logger.error("[ProviderCardSections] 启动 Google AI Ultra 登录失败", loginError);
+      setError(
+        intl.formatMessage(
+          { id: "settings.modelProvider.googleAiPlanLogin.error" },
+          { error: loginError instanceof Error ? loginError.message : String(loginError) },
+        ),
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const cancelLogin = async () => {
+    setLogin(null);
+    await providerSettingsService.cancelGoogleAiPlanLogin?.();
+  };
+
+  const logout = async () => {
+    const signOut = providerSettingsService.logoutGoogleAiPlanAccount;
+    if (!signOut) return;
+    setBusy(true);
+    setError(null);
+    try {
+      setStatus(await signOut());
+    } catch (logoutError) {
+      logger.error("[ProviderCardSections] 退出 Google AI Ultra 登录失败", logoutError);
+      setError(
+        intl.formatMessage(
+          { id: "settings.modelProvider.googleAiPlanAccount.logoutFailed" },
+          { error: logoutError instanceof Error ? logoutError.message : String(logoutError) },
+        ),
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const connected = status?.connected === true;
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <label className="shrink-0 whitespace-nowrap text-ui-base text-foreground-subtle">
+          {intl.formatMessage({ id: "settings.modelProvider.googleAiPlanAccount.title" })}
+        </label>
+        <span className="flex min-w-0 items-center gap-1.5 text-ui-sm" title={status?.email}>
+          <span
+            className={`size-1.5 shrink-0 rounded-full ${connected ? "bg-success" : "bg-foreground-subtlest"}`}
+            aria-hidden="true"
+          />
+          <span className="truncate">
+            {connected
+              ? intl.formatMessage(
+                  { id: "settings.modelProvider.googleAiPlanAccount.connected" },
+                  { count: String(status?.modelCount ?? 0) },
+                )
+              : intl.formatMessage({
+                  id: "settings.modelProvider.googleAiPlanAccount.disconnected",
+                })}
+          </span>
+        </span>
+      </div>
+      {login ? (
+        <div className="space-y-2 rounded-lg border border-border bg-surface-muted px-3 py-2">
+          <p className="text-ui-sm text-foreground-subtle">
+            {intl.formatMessage({ id: "settings.modelProvider.googleAiPlanLogin.waiting" })}
+          </p>
+          <p className="text-ui-sm text-foreground-subtle">
+            {intl.formatMessage({ id: "settings.modelProvider.googleAiPlanLogin.notice" })}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => platform.openExternal(login.authorizeUrl)}
+            >
+              {intl.formatMessage({ id: "settings.modelProvider.googleAiPlanLogin.openBrowser" })}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() =>
+                platform.openExternal("https://ai.google.dev/gemini-api/terms#unpaid-services")
+              }
+            >
+              {intl.formatMessage({ id: "settings.modelProvider.googleAiPlanLogin.viewTerms" })}
+            </Button>
+            <Button type="button" size="sm" variant="outline" onClick={() => void cancelLogin()}>
+              {intl.formatMessage({ id: "settings.modelProvider.googleAiPlanLogin.close" })}
+            </Button>
+          </div>
+        </div>
+      ) : null}
+      {error ? (
+        <p role="alert" className="text-ui-sm text-destructive">
+          {error}
+        </p>
+      ) : null}
+      <div className="flex flex-wrap gap-2">
+        <Button
+          type="button"
+          size="sm"
+          variant={connected ? "outline" : "default"}
+          disabled={busy || login !== null}
+          onClick={() => void startLogin()}
+        >
+          {busy && !connected ? (
+            <LoaderCircleIcon className="size-3.5 animate-spin" aria-hidden="true" />
+          ) : null}
+          {intl.formatMessage({
+            id: connected
+              ? "settings.modelProvider.googleAiPlanAccount.relogin"
+              : "settings.modelProvider.googleAiPlanAccount.login",
+          })}
+        </Button>
+        {connected ? (
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            disabled={busy}
+            onClick={() => void logout()}
+          >
+            {intl.formatMessage({ id: "settings.modelProvider.googleAiPlanAccount.logout" })}
+          </Button>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
 export function ProviderApiKeySection({
   apiKeyValue,
   apiKeyVisible,
@@ -1718,7 +1963,8 @@ export function ProviderModelsSection({
     providerAccess?.type === "deepseek-account" ||
     providerAccess?.type === "openai-account" ||
     providerAccess?.type === "anthropic-account" ||
-    providerAccess?.type === "github-copilot-account";
+    providerAccess?.type === "github-copilot-account" ||
+    providerAccess?.type === "google-ai-plan-account";
   const [addDialogOpen, setAddDialogOpen] = useState(false);
   const [addSaving, setAddSaving] = useState(false);
   const addSavingRef = useRef(false);

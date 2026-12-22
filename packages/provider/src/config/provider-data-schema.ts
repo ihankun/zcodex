@@ -144,6 +144,23 @@ export const githubCopilotAccountAccessDataSchema = z
   })
   .strict();
 
+/**
+ * Google AI Ultra 套餐 Google OAuth 登录的 Provider。
+ * 与其它 Account 类型一样，entitled 只由 Account Overlay 写入运行时快照。
+ */
+export const completeGoogleAiPlanAccountAccessDataSchema = z
+  .object({
+    type: z.literal("google-ai-plan-account"),
+    entitled: z.boolean(),
+  })
+  .strict();
+export const googleAiPlanAccountAccessDataSchema = z
+  .object({
+    ...sparseShape(completeGoogleAiPlanAccountAccessDataSchema.shape),
+    type: completeGoogleAiPlanAccountAccessDataSchema.shape.type,
+  })
+  .strict();
+
 export const providerAccessDataSchema = z.discriminatedUnion("type", [
   apiKeyAccessDataSchema,
   zhipuAccountAccessDataSchema,
@@ -152,6 +169,7 @@ export const providerAccessDataSchema = z.discriminatedUnion("type", [
   openaiAccountAccessDataSchema,
   anthropicAccountAccessDataSchema,
   githubCopilotAccountAccessDataSchema,
+  googleAiPlanAccountAccessDataSchema,
 ]);
 export const completeProviderAccessDataSchema = z.discriminatedUnion("type", [
   completeApiKeyAccessDataSchema,
@@ -161,6 +179,7 @@ export const completeProviderAccessDataSchema = z.discriminatedUnion("type", [
   completeOpenaiAccountAccessDataSchema,
   completeAnthropicAccountAccessDataSchema,
   completeGithubCopilotAccountAccessDataSchema,
+  completeGoogleAiPlanAccountAccessDataSchema,
 ]);
 
 export const completeProviderApiDataSchema = z

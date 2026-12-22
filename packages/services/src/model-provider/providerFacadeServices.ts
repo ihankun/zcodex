@@ -233,6 +233,46 @@ export interface IGithubCopilotAccountControl {
   refreshModels(providerId?: ProviderId): Promise<GithubCopilotAccountStatusView>;
 }
 
+export interface GoogleAiPlanLoginBeginView {
+  readonly status: "pending" | "already-connected";
+  readonly providerId?: ProviderId;
+  readonly authorizeUrl?: string;
+  readonly expiresAt?: number;
+}
+
+export type GoogleAiPlanLoginPollView =
+  | { readonly status: "pending" }
+  | {
+      readonly status: "success";
+      readonly providerId: ProviderId;
+      readonly modelCount: number;
+    }
+  | {
+      readonly status: "expired" | "denied" | "cancelled" | "error";
+      readonly message?: string;
+    };
+
+export interface GoogleAiPlanAccountStatusView {
+  readonly connected: boolean;
+  readonly availability: "available" | "unavailable";
+  readonly unavailableReason?: "not-authenticated" | "credential-failed";
+  readonly email?: string;
+  readonly providerId?: ProviderId;
+  readonly modelCount: number;
+}
+
+/** Host 内部的 Google AI Ultra Google OAuth 登录编排；Renderer 不接触 token 或 DPoP 密钥。 */
+export interface IGoogleAiPlanAccountControl {
+  begin(options?: {
+    readonly force?: boolean;
+    readonly locale?: "zh-CN" | "en-US";
+  }): Promise<GoogleAiPlanLoginBeginView>;
+  poll(): Promise<GoogleAiPlanLoginPollView>;
+  status(): Promise<GoogleAiPlanAccountStatusView>;
+  logout(): Promise<GoogleAiPlanAccountStatusView>;
+  cancel(): Promise<void>;
+}
+
 export interface IProviderSettingsService {
   readonly onDidChange: Event<ProviderSettingsView>;
   getView(): Promise<ProviderSettingsView>;
@@ -318,6 +358,15 @@ export interface IProviderSettingsService {
   logoutGithubCopilotAccount?(): Promise<GithubCopilotAccountStatusView>;
   cancelGithubCopilotLogin?(): Promise<void>;
   refreshGithubCopilotModels?(providerId?: ProviderId): Promise<GithubCopilotAccountStatusView>;
+  /** Google AI Ultra Google OAuth 登录；仅装配了 Google AI Ultra 账户能力的 Host 提供。 */
+  beginGoogleAiPlanLogin?(options?: {
+    readonly force?: boolean;
+    readonly locale?: "zh-CN" | "en-US";
+  }): Promise<GoogleAiPlanLoginBeginView>;
+  pollGoogleAiPlanLogin?(): Promise<GoogleAiPlanLoginPollView>;
+  getGoogleAiPlanAccountStatus?(): Promise<GoogleAiPlanAccountStatusView>;
+  logoutGoogleAiPlanAccount?(): Promise<GoogleAiPlanAccountStatusView>;
+  cancelGoogleAiPlanLogin?(): Promise<void>;
 }
 
 export const IProviderSettingsService = createServiceDescriptor<IProviderSettingsService>(
@@ -365,6 +414,7 @@ export function createProviderSettingsService(
   openaiAccount?: IOpenaiAccountControl,
   anthropicAccount?: IAnthropicAccountControl,
   githubCopilotAccount?: IGithubCopilotAccountControl,
+  googleAiPlanAccount?: IGoogleAiPlanAccountControl,
 ): IProviderSettingsService {
   return {
     onDidChange: toEvent((listener) => facade.onDidChange(listener)),
@@ -595,6 +645,33 @@ export function createProviderSettingsService(
           refreshGithubCopilotModels: async (providerId?: ProviderId) => {
             await ensureReady();
             return githubCopilotAccount.refreshModels(providerId);
+          },
+        }
+      : {}),
+    ...(googleAiPlanAccount
+      ? {
+          beginGoogleAiPlanLogin: async (options?: {
+            readonly force?: boolean;
+            readonly locale?: "zh-CN" | "en-US";
+          }) => {
+            await ensureReady();
+            return googleAiPlanAccount.begin(options);
+          },
+          pollGoogleAiPlanLogin: async () => {
+            await ensureReady();
+            return googleAiPlanAccount.poll();
+          },
+          getGoogleAiPlanAccountStatus: async () => {
+            await ensureReady();
+            return googleAiPlanAccount.status();
+          },
+          logoutGoogleAiPlanAccount: async () => {
+            await ensureReady();
+            return googleAiPlanAccount.logout();
+          },
+          cancelGoogleAiPlanLogin: async () => {
+            await ensureReady();
+            return googleAiPlanAccount.cancel();
           },
         }
       : {}),

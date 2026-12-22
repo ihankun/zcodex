@@ -54,7 +54,7 @@
 - 外层统一供应商列表容器带 `data-provider-template-vendor-list`，不再渲染 `data-provider-template-group` 分区。
 - 模板数等于 1 的供应商直接展示原模板卡片并保留 `data-testid="model-provider-template-item-<templateId>"`，点击行为与之前一致。
 - 默认页顶部返回按钮仍为 `data-testid="model-provider-template-back-button"`，返回供应商详情并关闭选择页。
-- 模板动作保持不变：`opencode-account` / `deepseek-account` 在对应 `onConnect*` 回调存在时打开浏览器登录；`openai-account` 按模板声明的 `method` 打开对应 OpenAI 登录流程；`anthropic-account` 在提供 `onConnectAnthropic` 时打开 Claude 授权码登录；`github-copilot-account` 在提供 `onConnectGithubCopilot` 时打开 GitHub 设备码登录；未提供回调或其余模板调用 `onCreateFromTemplate`。创建失败时继续复用当前页面的失败反馈与重试入口。
+- 模板动作保持不变：`opencode-account` / `deepseek-account` 在对应 `onConnect*` 回调存在时打开浏览器登录；`openai-account` 按模板声明的 `method` 打开对应 OpenAI 登录流程；`anthropic-account` 在提供 `onConnectAnthropic` 时打开 Claude 授权码登录；`github-copilot-account` 在提供 `onConnectGithubCopilot` 时打开 GitHub 设备码登录；`google-ai-plan-account` 在提供 `onConnectGoogleAiPlan` 时打开 Google AI Ultra 登录；未提供回调或其余模板调用 `onCreateFromTemplate`。创建失败时继续复用当前页面的失败反馈与重试入口。
 
 ### 状态所有者与事件顺序
 
@@ -86,9 +86,9 @@ ProviderTemplatePicker 纯投影：vendor groups + 展示名 + 英文/中文拼�
 1. 默认打开添加供应商页：所有供应商显示在同一列表，不再出现“智谱 / 其他”分区标题或 `data-provider-template-group` 容器；第一张卡片是“创建自定义供应商”。
 2. 外层供应商按规则排序：英文名称在前按字母顺序，中文名称在后按拼音顺序；“创建自定义供应商”不参与排序。
 3. OpenCode 只显示一张 `OpenCode` 供应商卡片；页面上不出现 `OpenCode Go` / `OpenCode Zen` 的独立模板卡片。
-4. 点击 `OpenCode` 进入接入方式子页：展示全部 9 个模板（浏览器登录 `OpenCode Go` 与 Go/Zen 的 Responses、Anthropic、Chat、Google），`OpenCode Go` 带“浏览器登录”描述；选择任一模板仍触发原有创建或登录动作。点击 `OpenAI` 进入接入方式子页：展示 `OpenAI API` 与三个 OpenAI 登录模板，登录模板按各自方法触发授权流程。点击 `Anthropic` 进入接入方式子页：展示 `Anthropic API` 与 `Anthropic` 浏览器登录模板。点击单模板入口 `GitHub Copilot` 直接打开 GitHub 设备码登录对话框，不经过接入方式子页。
+4. 点击 `OpenCode` 进入接入方式子页：展示全部 9 个模板（浏览器登录 `OpenCode Go` 与 Go/Zen 的 Responses、Anthropic、Chat、Google），`OpenCode Go` 带“浏览器登录”描述；选择任一模板仍触发原有创建或登录动作。点击 `OpenAI` 进入接入方式子页：展示 `OpenAI API` 与三个 OpenAI 登录模板，登录模板按各自方法触发授权流程。点击 `Anthropic` 进入接入方式子页：展示 `Anthropic API` 与 `Anthropic` 浏览器登录模板。点击 `Google` 进入接入方式子页：展示 `Google Gemini`（API Key）与 `Google AI Ultra`（Google 登录）。点击单模板入口 `GitHub Copilot` 直接打开 GitHub 设备码登录对话框，不经过接入方式子页。
 5. 智谱合并为 `BigModel` / `Z.ai` 两张供应商卡片：点击 `Z.ai` 后显示 Start Plan preset、`Z.ai Coding Plan`、`Z.ai API`；点击 `BigModel` 后显示 Start Plan preset、`BigModel Coding Plan`、`BigModel API`；选择 preset 或模板分别触发原有导航/创建动作。
-6. 多模板供应商（Anthropic、DeepSeek、OpenAI、Kimi、阿里云百炼、Xiaomi MiMo、腾讯 TokenHub、火山方舟、阶跃星辰等）各合并为一张供应商卡片；OpenAI 子页展示 API Key、ChatGPT 登录、Codex 浏览器与 Codex 设备码四个模板；Anthropic 子页展示 `Anthropic API` 与浏览器登录模板；单模板供应商（GitHub Copilot、xAI、Google Gemini、硅基流动、OpenRouter）保持点击即执行，其中 GitHub Copilot 使用新增图标并打开设备码登录。
+6. 多模板供应商（Anthropic、DeepSeek、Google、OpenAI、Kimi、阿里云百炼、Xiaomi MiMo、腾讯 TokenHub、火山方舟、阶跃星辰等）各合并为一张供应商卡片；OpenAI 子页展示 API Key、ChatGPT 登录、Codex 浏览器与 Codex 设备码四个模板；Anthropic 子页展示 `Anthropic API` 与浏览器登录模板；Google 子页展示 `Google Gemini` 与 `Google AI Ultra`；单模板供应商（GitHub Copilot、xAI、硅基流动、OpenRouter）保持点击即执行，其中 GitHub Copilot 使用新增图标并打开设备码登录。
 7. 接入方式子页返回按钮回到供应商列表；默认页返回按钮仍关闭选择页并恢复原供应商详情。
 8. 新增同 Logo key 的模板会自动出现在对应供应商接入方式子页；新增不同 Logo key 的模板生成新的供应商卡片并自动参与外层排序。
 9. 390px 窄宽度与桌面宽度、中英文、浅色/深色下均无横向溢出，卡片保持两列/单列响应式布局与 Tooltip 完整名称。

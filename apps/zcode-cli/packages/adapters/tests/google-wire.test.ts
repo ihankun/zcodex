@@ -36,10 +36,16 @@ async function capture(input: {
   baseUrl: string;
   modelId: string;
   reasoningLevel: string;
+  providerId?: string;
+  templateId?: string;
+  access?: Record<string, unknown>;
+  requestAuth?: { apiKey?: string; headers?: Record<string, string> };
   respond?: () => Response;
 }): Promise<{ request: Request; body: Record<string, unknown>; error: unknown }> {
+  const providerId = input.providerId ?? "google";
   const config = rules.resolve({
-    providerId: "google",
+    providerId,
+    ...(input.templateId ? { templateId: input.templateId } : {}),
     modelId: input.modelId,
     apiType: input.apiType,
     baseUrl: input.baseUrl,
@@ -48,7 +54,7 @@ async function capture(input: {
   const provider = createRegistryProviderConfig(
     parseProviderConfig({
       group: "standard-personal",
-      access: { type: "api-key", apiKey: "E2E_GOOGLE_FAKE_KEY" },
+      access: input.access ?? { type: "api-key", apiKey: "E2E_GOOGLE_FAKE_KEY" },
       api: { type: input.apiType, baseUrl: input.baseUrl },
     }),
   );
@@ -70,7 +76,7 @@ async function capture(input: {
     },
   );
   const bound = execution.bindModel({
-    providerId: "google",
+    providerId,
     modelId: input.modelId,
     providerConfig: provider.config,
     supportsJsonSchemaOutput: true,
@@ -81,6 +87,7 @@ async function capture(input: {
   });
   const resolved = bound.resolveRequest({
     options: { reasoningLevel: input.reasoningLevel, maxOutputTokens: 4096 },
+    ...(input.requestAuth ? { requestAuth: input.requestAuth } : {}),
   });
   const ready = { ...resolved, properties: modelConfig.config.properties };
   const request: AiSdkModelTextRequest = {
@@ -155,6 +162,34 @@ describe("Google Interactions on the official endpoint", () => {
     expect(body.generation_config).toEqual({
       max_output_tokens: 4096,
       thinking_level: level,
+      thinking_summaries: "auto",
+    });
+  });
+});
+
+describe("Google AI Ultra plan endpoint rewrite", () => {
+  const baseUrl = "https://generativelanguage.googleapis.com/v1beta";
+  it("uses the per-user quota interactions path and Bearer token", async () => {
+    const { request, body } = await capture({
+      apiType: "google-interactions",
+      baseUrl,
+      modelId: "gemini-helium",
+      reasoningLevel: "high",
+      providerId: "google-ai-plan-account",
+      templateId: "google-ai-plan-account",
+      access: { type: "google-ai-plan-account", entitled: true },
+      requestAuth: {
+        apiKey: "E2E_GOOGLE_ULTRA_TOKEN",
+        headers: { "User-Agent": "zcodex/1.2.3" },
+      },
+    });
+    expect(request.url).toBe(`${baseUrl}/interactions:createPerUserQuota`);
+    expect(request.headers.get("authorization")).toBe("Bearer E2E_GOOGLE_ULTRA_TOKEN");
+    expect(request.headers.has("x-goog-api-key")).toBe(false);
+    expect(request.headers.get("user-agent")).toBe("zcodex/1.2.3");
+    expect(body.generation_config).toEqual({
+      max_output_tokens: 4096,
+      thinking_level: "high",
       thinking_summaries: "auto",
     });
   });

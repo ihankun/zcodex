@@ -394,11 +394,13 @@ export class AiSdkModelExecution {
       }
 
       case "google": {
-        // 鉴权沿用 SDK 默认的 x-goog-api-key；不加兼容 fetch，复用同一条 option map / 安全 / 路由链。
+        // 鉴权沿用 SDK 默认的 x-goog-api-key；Google AI Ultra 套餐由 fetch 边界改写为
+        // per-user quota 入口和 Authorization Bearer。
+        const ultraPlanAccount = providerConfig.access?.type === "google-ai-plan-account";
         const provider = createGoogleGenerativeAI({
           apiKey,
           baseURL: providerConfig.baseURL,
-          fetch: optionFetch,
+          fetch: ultraPlanAccount ? createGoogleAiPlanFetch(optionFetch) : optionFetch,
           headers,
         });
         return (
@@ -524,7 +526,8 @@ function applyModelRequestAuth(
     providerConfig.access.type === "zhipu-account" ||
     providerConfig.access.type === "openai-account" ||
     providerConfig.access.type === "anthropic-account" ||
-    providerConfig.access.type === "github-copilot-account"
+    providerConfig.access.type === "github-copilot-account" ||
+    providerConfig.access.type === "google-ai-plan-account"
       ? withoutModelAuthHeaders(staticHeaders)
       : staticHeaders;
   return {
@@ -578,6 +581,30 @@ function createAnthropicOAuthFetch(fetchImpl: ProviderFetch): ProviderFetch {
     const request = new Request(input, init);
     request.headers.delete("x-api-key");
     return fetchImpl(request);
+  };
+}
+
+/** Google AI Ultra 套餐：OAuth token 走 Bearer，并改写为 per-user quota Interactions 入口。 */
+function createGoogleAiPlanFetch(fetchImpl: ProviderFetch): ProviderFetch {
+  return async (input, init) => {
+    const request = new Request(input, init);
+    const token = request.headers.get("x-goog-api-key")?.trim();
+    if (token) {
+      request.headers.delete("x-goog-api-key");
+      request.headers.set("authorization", `Bearer ${token}`);
+    }
+    // AI SDK 会在调用方 User-Agent 后追加 SDK 标识；Google 套餐按纯 harness/semver 归因，
+    // 只保留 Host 注入的首个产品标识。
+    const userAgent = request.headers.get("user-agent")?.trim().split(/\s+/)[0];
+    if (userAgent && /^(?:zcodex|zcode)\//i.test(userAgent)) {
+      request.headers.set("user-agent", userAgent);
+    }
+    const url = new URL(request.url);
+    if (!url.pathname.endsWith("/interactions")) {
+      return fetchImpl(request);
+    }
+    url.pathname = `${url.pathname}:createPerUserQuota`;
+    return fetchImpl(new Request(url.toString(), request));
   };
 }
 

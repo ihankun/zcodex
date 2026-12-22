@@ -329,6 +329,7 @@ export function ModelProviderSection({
   const [openaiLoginMethod, setOpenaiLoginMethod] = useState<OpenaiAccountMethod | null>(null);
   const [anthropicLoginOpen, setAnthropicLoginOpen] = useState(false);
   const [githubCopilotLoginOpen, setGithubCopilotLoginOpen] = useState(false);
+  const [googleAiPlanLoginOpen, setGoogleAiPlanLoginOpen] = useState(false);
   // 用户在“添加供应商”里主动展开的智谱品牌入口；登录对应族后由 family domain 接管常驻。
   const [revealedPresetIds, setRevealedPresetIds] = useState<ReadonlySet<BuiltinModelProviderId>>(
     () => new Set(),
@@ -1224,6 +1225,7 @@ export function ModelProviderSection({
           onConnectOpenai={(method) => setOpenaiLoginMethod(method)}
           onConnectAnthropic={() => setAnthropicLoginOpen(true)}
           onConnectGithubCopilot={() => setGithubCopilotLoginOpen(true)}
+          onConnectGoogleAiPlan={() => setGoogleAiPlanLoginOpen(true)}
           onCreateFromTemplate={(templateId) => {
             return handleCreateProvider({ templateId });
           }}
@@ -1339,6 +1341,16 @@ export function ModelProviderSection({
       <GithubCopilotLoginDialog
         open={githubCopilotLoginOpen}
         onOpenChange={setGithubCopilotLoginOpen}
+        onConnected={(providerId) => {
+          setTemplatePickerOpen(false);
+          void refreshProviderPanelAfterAuthChange({ refreshReason: "auth" }).finally(() => {
+            setSelectedNodeKey(createCustomProviderNodeKey(providerId));
+          });
+        }}
+      />
+      <GoogleAiPlanLoginDialog
+        open={googleAiPlanLoginOpen}
+        onOpenChange={setGoogleAiPlanLoginOpen}
         onConnected={(providerId) => {
           setTemplatePickerOpen(false);
           void refreshProviderPanelAfterAuthChange({ refreshReason: "auth" }).finally(() => {
@@ -1998,6 +2010,211 @@ function GithubCopilotLoginDialog({
         <div className="flex justify-end">
           <Button type="button" variant="outline" size="sm" onClick={close}>
             {intl.formatMessage({ id: "settings.modelProvider.githubCopilotLogin.close" })}
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function GoogleAiPlanLoginDialog({
+  open,
+  onOpenChange,
+  onConnected,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onConnected: (providerId: string) => void;
+}) {
+  const { intl, locale } = useZCodeIntl();
+  const { providerSettingsService } = useServices();
+  const platform = usePlatform();
+  const [phase, setPhase] = useState<OpencodeLoginPhase>("idle");
+  const [authorizeUrl, setAuthorizeUrl] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const onConnectedRef = useRef(onConnected);
+  const onOpenChangeRef = useRef(onOpenChange);
+  onConnectedRef.current = onConnected;
+  onOpenChangeRef.current = onOpenChange;
+  const providerLocale = toZhOrEnLocale(locale);
+
+  const close = () => {
+    void providerSettingsService.cancelGoogleAiPlanLogin?.();
+    onOpenChange(false);
+  };
+
+  useEffect(() => {
+    if (!open) {
+      setPhase("idle");
+      setAuthorizeUrl(null);
+      setMessage(null);
+      return;
+    }
+    const beginLogin = providerSettingsService.beginGoogleAiPlanLogin;
+    if (!beginLogin) {
+      setPhase("error");
+      setMessage(
+        intl.formatMessage({ id: "settings.modelProvider.googleAiPlanAccount.unsupported" }),
+      );
+      return;
+    }
+    let cancelled = false;
+    setPhase("starting");
+    setAuthorizeUrl(null);
+    setMessage(null);
+    void (async () => {
+      try {
+        const result = await beginLogin({ force: false, locale: providerLocale });
+        if (cancelled) return;
+        if (result.status === "already-connected") {
+          const status = await providerSettingsService.getGoogleAiPlanAccountStatus?.();
+          const providerId = result.providerId ?? status?.providerId;
+          if (providerId) {
+            onConnectedRef.current(providerId);
+            onOpenChangeRef.current(false);
+          } else {
+            setPhase("error");
+            setMessage(
+              intl.formatMessage({ id: "settings.modelProvider.googleAiPlanAccount.unsupported" }),
+            );
+          }
+          return;
+        }
+        if (!result.authorizeUrl) {
+          setPhase("error");
+          setMessage(
+            intl.formatMessage({
+              id: "settings.modelProvider.googleAiPlanLogin.invalidResponse",
+            }),
+          );
+          return;
+        }
+        setAuthorizeUrl(result.authorizeUrl);
+        setPhase("pending");
+        platform.openExternal(result.authorizeUrl);
+      } catch (error) {
+        if (cancelled) return;
+        logger.error("[ModelProviderSection] 启动 Google AI Ultra 登录失败", error);
+        setPhase("error");
+        setMessage(
+          intl.formatMessage(
+            { id: "settings.modelProvider.googleAiPlanLogin.error" },
+            { error: error instanceof Error ? error.message : String(error) },
+          ),
+        );
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [open, providerSettingsService, platform, intl, providerLocale]);
+
+  useEffect(() => {
+    if (!open || phase !== "pending") return;
+    const pollLogin = providerSettingsService.pollGoogleAiPlanLogin;
+    if (!pollLogin) return;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const poll = async () => {
+      try {
+        const result = await pollLogin();
+        if (cancelled) return;
+        if (result.status === "pending") {
+          timer = setTimeout(poll, 1_000);
+          return;
+        }
+        if (result.status === "success") {
+          onConnectedRef.current(result.providerId);
+          onOpenChangeRef.current(false);
+          return;
+        }
+        setPhase("error");
+        setMessage(
+          result.status === "expired"
+            ? intl.formatMessage({ id: "settings.modelProvider.googleAiPlanLogin.expired" })
+            : result.status === "denied"
+              ? intl.formatMessage({ id: "settings.modelProvider.googleAiPlanLogin.denied" })
+              : result.status === "cancelled"
+                ? intl.formatMessage({ id: "settings.modelProvider.googleAiPlanLogin.cancelled" })
+                : (result.message ??
+                  intl.formatMessage({
+                    id: "settings.modelProvider.googleAiPlanLogin.genericError",
+                  })),
+        );
+      } catch (error) {
+        if (cancelled) return;
+        logger.error("[ModelProviderSection] Google AI Ultra 登录轮询失败", error);
+        setPhase("error");
+        setMessage(
+          intl.formatMessage(
+            { id: "settings.modelProvider.googleAiPlanLogin.error" },
+            { error: error instanceof Error ? error.message : String(error) },
+          ),
+        );
+      }
+    };
+    timer = setTimeout(poll, 1_000);
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, [open, phase, providerSettingsService, intl]);
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (next) onOpenChange(next);
+        else close();
+      }}
+    >
+      <DialogContent className="max-w-md">
+        <DialogTitle>
+          {intl.formatMessage({ id: "settings.modelProvider.googleAiPlanLogin.title" })}
+        </DialogTitle>
+        <DialogDescription>
+          {intl.formatMessage({ id: "settings.modelProvider.googleAiPlanLogin.description" })}
+        </DialogDescription>
+        <p className="text-ui-sm text-foreground-subtle">
+          {intl.formatMessage({ id: "settings.modelProvider.googleAiPlanLogin.notice" })}
+        </p>
+        <div>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() =>
+              platform.openExternal("https://ai.google.dev/gemini-api/terms#unpaid-services")
+            }
+          >
+            {intl.formatMessage({ id: "settings.modelProvider.googleAiPlanLogin.viewTerms" })}
+          </Button>
+        </div>
+        {phase === "starting" ? (
+          <div className="flex items-center gap-2 text-ui-base text-foreground-subtle">
+            <LoaderCircleIcon className="size-4 animate-spin" aria-hidden="true" />
+            {intl.formatMessage({ id: "settings.modelProvider.googleAiPlanLogin.starting" })}
+          </div>
+        ) : null}
+        {phase === "pending" && authorizeUrl ? (
+          <div className="space-y-3">
+            <p className="text-ui-sm text-foreground-subtle">
+              {intl.formatMessage({ id: "settings.modelProvider.googleAiPlanLogin.waiting" })}
+            </p>
+            <Button type="button" size="sm" onClick={() => platform.openExternal(authorizeUrl)}>
+              <ExternalLinkIcon className="size-3.5" aria-hidden="true" />
+              {intl.formatMessage({ id: "settings.modelProvider.googleAiPlanLogin.openBrowser" })}
+            </Button>
+          </div>
+        ) : null}
+        {phase === "error" && message ? (
+          <p role="alert" className="text-ui-base text-destructive">
+            {message}
+          </p>
+        ) : null}
+        <div className="flex justify-end">
+          <Button type="button" variant="outline" size="sm" onClick={close}>
+            {intl.formatMessage({ id: "settings.modelProvider.googleAiPlanLogin.close" })}
           </Button>
         </div>
       </DialogContent>

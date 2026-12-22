@@ -508,6 +508,8 @@ export interface ProviderRuntimeHeadersPort {
     anthropicAccount?: true;
     /** GitHub Copilot 设备码登录 Provider 的请求期凭据。 */
     githubCopilotAccount?: true;
+    /** Google AI Ultra 套餐 Google OAuth 登录 Provider 的请求期凭据。 */
+    googleAiPlanAccount?: true;
     expectedAccountScope?: string;
     rejectedProjectTokenFingerprint?: string;
     abortSignal?: AbortSignal;

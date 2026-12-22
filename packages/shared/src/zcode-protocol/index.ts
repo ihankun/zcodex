@@ -2955,6 +2955,8 @@ export const zcodeProviderRuntimeHeadersRequestParamsSchema = z
     anthropicAccount: z.literal(true).optional(),
     /** GitHub Copilot 设备码登录 Provider 的请求期凭据；与账号套餐 access 互斥。 */
     githubCopilotAccount: z.literal(true).optional(),
+    /** Google AI Ultra 套餐 Google OAuth 登录 Provider 的请求期凭据；与账号套餐 access 互斥。 */
+    googleAiPlanAccount: z.literal(true).optional(),
     expectedAccountScope: z
       .string()
       .regex(/^[a-f0-9]{64}$/)

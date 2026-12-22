@@ -9,6 +9,7 @@ import {
   completeOpenaiAccountAccessDataSchema,
   completeAnthropicAccountAccessDataSchema,
   completeGithubCopilotAccountAccessDataSchema,
+  completeGoogleAiPlanAccountAccessDataSchema,
   openaiAccountMethodDataSchema,
   completeProviderApiDataSchema,
   completeProviderConfigDataSchema,
@@ -24,6 +25,7 @@ import {
   type openaiAccountAccessDataSchema,
   type anthropicAccountAccessDataSchema,
   type githubCopilotAccountAccessDataSchema,
+  type googleAiPlanAccountAccessDataSchema,
   type providerAccessDataSchema,
   type providerApiDataSchema,
   type providerConfigDataSchema,
@@ -319,6 +321,47 @@ export class GithubCopilotAccountAccessConfig extends ConfigOverlay<GithubCopilo
   }
 }
 
+export type GoogleAiPlanAccountAccessConfigInput = Omit<
+  GoogleAiPlanAccountAccessConfigObject,
+  "type"
+>;
+
+export type GoogleAiPlanAccountAccessConfigObject = Readonly<
+  z.infer<typeof googleAiPlanAccountAccessDataSchema>
+>;
+
+/**
+ * Google AI Ultra 套餐 Google OAuth 登录。entitled 只由 Account Overlay 写入运行时快照，
+ * 不保存到用户配置；配置文件里只有 type。
+ */
+export class GoogleAiPlanAccountAccessConfig extends ConfigOverlay<GoogleAiPlanAccountAccessConfig> {
+  readonly type = "google-ai-plan-account" as const;
+  readonly entitled?: GoogleAiPlanAccountAccessConfigInput["entitled"];
+
+  constructor(input: GoogleAiPlanAccountAccessConfigInput = {}) {
+    super();
+    this.entitled = input.entitled;
+    Object.freeze(this);
+  }
+
+  overlay(next: GoogleAiPlanAccountAccessConfig): GoogleAiPlanAccountAccessConfig {
+    return new GoogleAiPlanAccountAccessConfig({
+      entitled: this.overlayValue(this.entitled, next.entitled),
+    });
+  }
+
+  validateComplete(path: readonly string[] = []): readonly ConfigValidationIssue[] {
+    return validateConfigSchema(completeGoogleAiPlanAccountAccessDataSchema, this.toJSON(), path);
+  }
+
+  toJSON(): GoogleAiPlanAccountAccessConfigObject {
+    return {
+      type: this.type,
+      ...objectWithoutUndefined({ entitled: this.entitled }),
+    };
+  }
+}
+
 export type ProviderAccessConfig =
   | ApiKeyAccessConfig
   | ZhipuAccountAccessConfig
@@ -326,7 +369,8 @@ export type ProviderAccessConfig =
   | DeepseekAccountAccessConfig
   | OpenaiAccountAccessConfig
   | AnthropicAccountAccessConfig
-  | GithubCopilotAccountAccessConfig;
+  | GithubCopilotAccountAccessConfig
+  | GoogleAiPlanAccountAccessConfig;
 
 export type ProviderAccessConfigObject = Readonly<z.infer<typeof providerAccessDataSchema>>;
 
@@ -730,6 +774,8 @@ function overlayProviderAccess(
       return current.overlay(next as AnthropicAccountAccessConfig);
     case "github-copilot-account":
       return current.overlay(next as GithubCopilotAccountAccessConfig);
+    case "google-ai-plan-account":
+      return current.overlay(next as GoogleAiPlanAccountAccessConfig);
   }
 }
 

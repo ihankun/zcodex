@@ -31,6 +31,7 @@ import {
   type DeepseekLoginPollView,
   type IAnthropicAccountControl,
   type IGithubCopilotAccountControl,
+  type IGoogleAiPlanAccountControl,
   type IDeepseekAccountControl,
   type IModelSelectionService,
   type IOpenaiAccountControl,
@@ -43,6 +44,9 @@ import {
   type GithubCopilotAccountStatusView,
   type GithubCopilotLoginBeginView,
   type GithubCopilotLoginPollView,
+  type GoogleAiPlanAccountStatusView,
+  type GoogleAiPlanLoginBeginView,
+  type GoogleAiPlanLoginPollView,
   type OpencodeAccountStatusView,
   type OpencodeLoginBeginView,
   type OpencodeLoginPollView,
@@ -61,6 +65,7 @@ import {
   type GithubCopilotAccountService,
   type GithubCopilotModel,
 } from "./githubCopilotAccountService.js";
+import type { GoogleAiPlanAccountService } from "./googleAiPlanAccountService.js";
 import type { OpenaiAccountMethod } from "@zcode/shared";
 import { createServiceLogger } from "#src/logger/serviceLogger.js";
 
@@ -74,6 +79,7 @@ export interface ProviderRuntimeOptions extends ProviderConfigRuntimeOptions {
   readonly openaiAccount?: OpenaiAccountService;
   readonly anthropicAccount?: AnthropicAccountService;
   readonly githubCopilotAccount?: GithubCopilotAccountService;
+  readonly googleAiPlanAccount?: GoogleAiPlanAccountService;
 }
 
 export interface ProviderRuntimeDependencies {
@@ -86,6 +92,7 @@ export interface ProviderRuntimeDependencies {
   readonly openaiAccount?: OpenaiAccountService;
   readonly anthropicAccount?: AnthropicAccountService;
   readonly githubCopilotAccount?: GithubCopilotAccountService;
+  readonly googleAiPlanAccount?: GoogleAiPlanAccountService;
   readonly modelSelectionConfiguredDefaultSource?: ModelSelectionConfiguredDefaultSource;
   readonly disposeModelSelectionConfiguredDefaultSource?: () => void;
 }
@@ -126,6 +133,7 @@ export class ProviderRuntime {
   readonly #disposeOpenaiAccountChange?: () => void;
   readonly #disposeAnthropicAccountChange?: () => void;
   readonly #disposeGithubCopilotAccountChange?: () => void;
+  readonly #disposeGoogleAiPlanAccountChange?: () => void;
   #startPromise: ReturnType<ProviderRegistryService["start"]> | null = null;
   #disposed = false;
 
@@ -218,6 +226,18 @@ export class ProviderRuntime {
         // 刷新失败由 AccountProviderService 的 last-known-good 与错误事件处理。
       });
     });
+    const googleAiPlanAccountControl = dependencies.googleAiPlanAccount
+      ? createGoogleAiPlanAccountControl({
+          account: dependencies.googleAiPlanAccount,
+          facade: settingsFacade,
+          refreshAccountSource: () => accountSource.refresh?.("google-ai-plan-account"),
+        })
+      : undefined;
+    this.#disposeGoogleAiPlanAccountChange = dependencies.googleAiPlanAccount?.onDidChange(() => {
+      void Promise.resolve(accountSource.refresh?.("google-ai-plan-account")).catch(() => {
+        // 刷新失败由 AccountProviderService 的 last-known-good 与错误事件处理。
+      });
+    });
     this.providerSettings = createProviderSettingsService(
       settingsFacade,
       ensureReady,
@@ -227,6 +247,7 @@ export class ProviderRuntime {
       openaiAccountControl,
       anthropicAccountControl,
       githubCopilotAccountControl,
+      googleAiPlanAccountControl,
     );
     this.#modelSelectionRuntime = createModelSelectionService(
       createNodeModelSelectionFacade(this.registryService),
@@ -256,6 +277,7 @@ export class ProviderRuntime {
     this.#disposeOpenaiAccountChange?.();
     this.#disposeAnthropicAccountChange?.();
     this.#disposeGithubCopilotAccountChange?.();
+    this.#disposeGoogleAiPlanAccountChange?.();
     this.#modelSelectionRuntime.dispose();
     this.registryService.dispose();
     this.#disposeAccountSource?.();
@@ -938,6 +960,95 @@ function resolveGithubCopilotReasoningOption(model: GithubCopilotModel): {
       model.api.type === "openai-responses"
         ? '{"reasoning": {"effort": reasoningLevel}}'
         : '{"reasoning_effort": reasoningLevel}',
+  };
+}
+
+const GOOGLE_AI_PLAN_TEMPLATE_ID = "google-ai-plan-account";
+const GOOGLE_AI_PLAN_PROVIDER_NAME = "Google AI Ultra";
+
+/** Google AI Ultra 套餐登录编排；OAuth/DPoP 凭据留在 Host，Provider 使用模板固定模型。 */
+function createGoogleAiPlanAccountControl(input: {
+  readonly account: GoogleAiPlanAccountService;
+  readonly facade: ProviderSettingsFacade;
+  readonly refreshAccountSource: () => Promise<unknown> | unknown;
+}): IGoogleAiPlanAccountControl {
+  let preferredLocale: "zh-CN" | "en-US" = "en-US";
+
+  const findProvider = (view: ProviderSettingsView) =>
+    view.providers.find((provider) => provider.templateId === GOOGLE_AI_PLAN_TEMPLATE_ID);
+
+  const ensureProvider = async (): Promise<{
+    providerId: ProviderId;
+    modelCount: number;
+  }> => {
+    const view = input.facade.getView();
+    const existing = findProvider(view);
+    if (existing) {
+      return { providerId: existing.providerId, modelCount: existing.models.length };
+    }
+    const created = await input.facade.createPersonalProvider({
+      templateId: GOOGLE_AI_PLAN_TEMPLATE_ID,
+      providerName: GOOGLE_AI_PLAN_PROVIDER_NAME,
+      locale: preferredLocale,
+      initialConfig: { access: { type: "google-ai-plan-account" } },
+    });
+    await input.refreshAccountSource();
+    const next = input.facade.getView();
+    const provider = next.providers.find(
+      (candidate) => candidate.providerId === created.providerId,
+    );
+    return { providerId: created.providerId, modelCount: provider?.models.length ?? 0 };
+  };
+
+  const status = async (): Promise<GoogleAiPlanAccountStatusView> => {
+    const [accountStatus, view] = await Promise.all([
+      input.account.getStatus(),
+      Promise.resolve(input.facade.getView()),
+    ]);
+    const provider = findProvider(view);
+    return {
+      connected: accountStatus.connected,
+      availability: accountStatus.availability,
+      ...(accountStatus.unavailableReason
+        ? { unavailableReason: accountStatus.unavailableReason }
+        : {}),
+      ...(accountStatus.email ? { email: accountStatus.email } : {}),
+      ...(provider ? { providerId: provider.providerId } : {}),
+      modelCount: provider?.models.length ?? 0,
+    };
+  };
+
+  return {
+    async begin(options = {}): Promise<GoogleAiPlanLoginBeginView> {
+      if (options.locale) preferredLocale = options.locale;
+      const result = await input.account.beginLogin({ force: options.force });
+      if (result.status === "already-connected") {
+        const ensured = await ensureProvider();
+        await input.refreshAccountSource();
+        return { status: "already-connected", providerId: ensured.providerId };
+      }
+      return {
+        status: "pending",
+        authorizeUrl: result.authorizeUrl,
+        expiresAt: result.expiresAt,
+      };
+    },
+    async poll(): Promise<GoogleAiPlanLoginPollView> {
+      const result = await input.account.pollLogin();
+      if (result.status !== "success") return result;
+      const ensured = await ensureProvider();
+      await input.refreshAccountSource();
+      return { status: "success", ...ensured };
+    },
+    status,
+    async logout(): Promise<GoogleAiPlanAccountStatusView> {
+      await input.account.logout();
+      await input.refreshAccountSource();
+      return status();
+    },
+    async cancel(): Promise<void> {
+      await input.account.cancelLogin();
+    },
   };
 }
 

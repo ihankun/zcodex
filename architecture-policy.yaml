@@ -2775,3 +2775,8 @@ exceptions:
     paths:
       - packages/services/src/model-provider/githubCopilotAccountService.ts
     reason: GitHub Copilot GitHub 设备码登录、Copilot 权益查询与模型发现需要独立 Host 服务边界（docs/specs/github-copilot-account-provider.md）；并入 accountProviderConnectionResolver 会把 OAuth 与模型目录解析混在一起。该文件只复用 services 现有凭据与 logger 入口，不新增依赖方向；接管整个 services 未受管模块不在本次范围内。
+  - id: google-ai-plan-account-service-unmanaged-new-file
+    rule: unmanaged-new-file
+    paths:
+      - packages/services/src/model-provider/googleAiPlanAccountService.ts
+    reason: Google AI Ultra 套餐的 Google OAuth + PKCE + DPoP 登录、token 刷新与凭据管理需要独立 Host 服务边界（docs/specs/google-ai-plan-account-provider.md）；并入 accountProviderConnectionResolver 会把 OAuth 状态机与套餐解析混在一起。该文件只复用 services 现有凭据与 logger 入口，不新增依赖方向；接管整个 services 未受管模块不在本次范围内。
