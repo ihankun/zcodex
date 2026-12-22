@@ -767,6 +767,8 @@ function ConversationComposerImpl({
     providerId: resolveDraftDisplayedConfig(draftConfig ?? {})?.provider,
     activeConfigPicker,
     modelSelectionView,
+    phase: snapshot?.control.phase ?? null,
+    sessionId,
   });
   // 上下文容量面板受控 open：工具栏触发器 hover 与统计行 usage pill 点击共享同一状态。
   const [contextPanelOpen, setContextPanelOpen] = useState(false);

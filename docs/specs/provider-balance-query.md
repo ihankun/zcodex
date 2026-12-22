@@ -37,6 +37,8 @@ provider 在这两处看不到任何余量信息。
    （rolling → 周 → 月取第一个可用档；GLM 同口径优先 5h）或金额余额；点击弹出独立余量面板
    （三段余量组件与原来一致）。**上下文容量面板不再显示余量段**（容量/来源占比/缓存命中率保留）。
    沿用打开面板时静默 access 刷新（60s access 窗口 + in-flight 合一 + 失败退避），不新增轮询。
+   当前会话每轮执行完成（`prewarming` / `running` 进入 `completedSuccess` / `completedInterrupted` /
+   `error`）时，对当前 provider 静默强制刷新一次；切换会话或冷恢复初始帧不触发。
    pill 只在会话已有统计或有效上下文用量时展示，空会话（新建/草稿态）不单独显示余量 pill。
 
 ### 空态与错误（文案必须明确，不显示 0% 或 NaN）
@@ -184,6 +186,7 @@ balance?: UsageProviderMoneyBalance | null;
 9. **GLM 回归**：zai/bigmodel 的 Start Plan 段与 Coding Plan 段渲染与文案逐字节不变。
 10. 响应结构异常（缺 `usage`、`percent` 非数字）→ 显示不可用，而不是 0% / NaN。
 11. 无 services 上下文（Web/SSR 降级路径）：不崩、不请求。
+12. 一轮执行结束（`running` → `completedSuccess` / `completedInterrupted` / `error`）后，输入框下方余量自动刷新一次当前 provider；切换会话、冷恢复初始帧及流式/工具事件不触发刷新。
 
 ## 六、风险
 

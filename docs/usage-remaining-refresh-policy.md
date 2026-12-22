@@ -1,6 +1,6 @@
 # Usage Remaining 刷新策略
 
-日期：2026-06-13（2026-08-14 更新为按需访问刷新）
+日期：2026-06-13（2026-08-14 更新为按需访问刷新；2026-12-23 增加 Composer 余量 pill 轮次完成刷新）
 
 ## 背景
 
@@ -14,12 +14,13 @@ footer 套餐 badge、输入框 context 面板里的 Coding Plan 剩余额度，
 - 用量刷新必须按权益调度状态执行：
   - `unknown` / `active` / `none` / `unavailable` 都允许用户访问触发校正，但受共享 1 分钟 freshness window 限制。
   - 用户手动刷新、登录/token/provider 指纹变化、购买成功可强制绕过 freshness window，用于重新探测 `none` 或 `unavailable`。
+- Composer 输入框下方余量 pill 额外按轮次校正：当前会话由执行中（`prewarming` / `running`）进入终态（`completedSuccess` / `completedInterrupted` / `error`）时，对当前 provider 实际展示的余量来源静默强制刷新一次；切换会话、冷恢复初始快照以及流式/工具事件不触发，也不刷新未展示的其它 provider 或套餐。
 - 同一品牌账号存在 Coding Plan 与 Start Plan 两套入口时，权益调度必须互斥：
   - 只要 Coding Plan provider 已配置，就先查询 Coding Plan。
   - Coding Plan 已有 quota / subscription / remaining 时，只处理 Coding Plan，不再查询或展示同品牌 Start Plan 余额。
   - 只有 Coding Plan provider 未配置，或服务端明确返回 `no_plan`，才允许同品牌 Start Plan 作为兜底入口。
   - Coding Plan 查询中、网络错误、token 过期或 `unavailable` 状态不能降级到 Start Plan，避免把“暂时查不到”误判成“没有 Coding 权益”。
-- 不再因任务开始、完成、失败或停止刷新剩余用量，也不再运行 5 分钟/空闲 30 分钟轮询或 `nextResetTime` 定时器。
+- 除上述 Composer 余量 pill 的轮次完成刷新外，不再因任务开始、完成、失败或停止刷新其它入口的剩余用量，也不再运行 5 分钟/空闲 30 分钟轮询或 `nextResetTime` 定时器。
 - Context 每次从关闭变为打开时调用 `reason=access`、`silent=true`；反复 hover 不得重置或延长面板展示，只由共享 freshness window 决定是否发请求。
 - 模型供应商套餐卡、Usage 页 Coding Plan tab 和侧栏 footer 在打开/可见时调用同样的 `reason=access`、`silent=true`；Usage 趋势数据也按相同 scope 使用 1 分钟访问 freshness window。
 - 用户手动刷新、登录成功、token/provider 指纹变化、购买成功可以重新探测 `none` 状态；这些显式动作用于处理用户刚购买或登录态刚恢复的场景。
@@ -32,7 +33,7 @@ footer 套餐 badge、输入框 context 面板里的 Coding Plan 剩余额度，
 - Coding Plan Usage 面板的 quota 是核心数据：quota 网络失败时整体报错；activity / usage-detail / model-performance-day 是可选数据面，单路网络/HTTP 失败只清空对应区域并在服务层记 warn，不拖垮整张面板。HTTP 200 但业务信封失败（如 token expired）仍整体抛错，避免把鉴权错误伪装成空用量。
 - `nextResetTime` 表示额度重置时间，不是数据生成时间。
 - `UsageEntitlementSnapshot.generatedAt` 表示本地生成快照的时间。
-- 缓存中的 `no_plan` 可以用于停止自动、轮询和任务生命周期刷新，但不能永久封死手动刷新、登录/token/provider 指纹变化或购买成功后的重新探测。
+- 缓存中的 `no_plan` 可以用于停止自动、轮询和普通任务生命周期刷新，但不能封死 Composer 余量 pill 的轮次完成强制刷新、手动刷新、登录/token/provider 指纹变化或购买成功后的重新探测。
 - Usage 页 Coding 图表的打开自动刷新受 1 分钟访问 freshness window 限制；用户点击刷新仍强制获取。
 - 桌面端和 Web 端均通过 UI hook 触发服务层依赖注入，不直接访问本地文件或 credential。
-- 桌面 `desktop-continuous` 与手机 `web-remote-replayable` 都只由各自 renderer 的用户访问触发。额度状态仍留在 UI / shared host 服务，不下沉到 relay 或 desktop main，也不改变两端各自的 stream 恢复边界。
+- 桌面 `desktop-continuous` 与手机 `web-remote-replayable` 都只由各自 renderer 的用户访问或前述轮次完成状态变化触发。额度状态仍留在 UI / shared host 服务，不下沉到 relay 或 desktop main，也不改变两端各自的 stream 恢复边界。

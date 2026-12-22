@@ -10,7 +10,7 @@
 
 1. **activity pill（轮/步/速度）**：点击弹出「会话统计」面板——标题行 `会话统计 | N 轮 N 步`，行内容为模型用时、工具用时（>0 才显示）、首 token 平均（TTFT）（有样本才显示）、输出速度（TPS）。没有任何弹窗行时保持静态 pill。
 2. **usage pill（token 总量/缓存命中）**：点击打开既有的上下文容量面板（单实例受控 open，owner 为 ConversationComposer；工具栏触发器 hover 行为不变）。
-3. **余量 pill**：GLM Coding Plan 显示 5h 窗口剩余百分比（缺 5h 回退周档）；Start Plan 显示剩余比例最低额度桶；第三方 provider 金额优先级同 ProviderBalanceRows（窗口余量优先，取 rolling → 周 → 月），金额类显示余额（服务端原样金额字符串）。点击弹出独立面板 = 原 Context 面板的三段余量组件原样复用；**上下文容量面板不再显示余量**。无任何余量来源时隐藏（`has*` 的 onAccess 首查兜底仍然显示 pill，值为 `--`）。**余量 pill 与 activity/usage pill 同门槛**：只在会话已有统计或有效上下文用量时随统计行出现，空会话（点击新建/草稿态）不单独展示余量 pill。
+3. **余量 pill**：GLM Coding Plan 显示 5h 窗口剩余百分比（缺 5h 回退周档）；Start Plan 显示剩余比例最低额度桶；第三方 provider 金额优先级同 ProviderBalanceRows（窗口余量优先，取 rolling → 周 → 月），金额类显示余额（服务端原样金额字符串）。点击弹出独立面板 = 原 Context 面板的三段余量组件原样复用；**上下文容量面板不再显示余量**。无任何余量来源时隐藏（`has*` 的 onAccess 首查兜底仍然显示 pill，值为 `--`）。**每轮执行完成**（`prewarming` / `running` 进入 `completedSuccess` / `completedInterrupted` / `error`）时，对当前 provider 实际展示的余量来源静默强制刷新一次；切换会话、冷恢复初始帧及流式/工具事件不触发。**余量 pill 与 activity/usage pill 同门槛**：只在会话已有统计或有效上下文用量时随统计行出现，空会话（点击新建/草稿态）不单独展示余量 pill。
 
 - 形式参考 DSH 的 activity / usage pills：`{turns} 轮 {steps} 步 · {tok/s} tok/s` 与 `{tokens} tok · 缓存命中 {percent}%`，分别前置 gauge / database / wallet 图标，使用 `text-ui-sm` 与 `tabular-nums`，桌面/手机布局均保持在输入框下方居中且不产生横向溢出（390px 下 `flex-wrap` 兜底）。
 - 会话统计来自权威投影，上下文总量取 `snapshot.usage.contextWindow.usedTokens`，缓存命中率取 `contextWindow.cache.hitRate`；缓存面板的 78% 展示阈值不适用于底部 pill，命中率 0% 也直接显示；缺少缓存数据时仅显示 token 总量。
@@ -66,7 +66,7 @@ ConversationComposer ──> ChatSessionStats（输入框下方展示）
                                     useComposerUsagePanelConfigs，结果经 props 回传 toolbar）
 ```
 
-余量状态所有者不变：快照/刷新节流归 `useUsageEntitlement`（60s access 窗口 + in-flight 合并），重置/撒花 UI 状态归 store 化的 `useCodingPlanQuotaResetUi`；余量 pill 只迁移展示宿主与打开时机（hover → 点击），不新增第二份数据状态。
+余量状态所有者不变：快照/刷新节流归 `useUsageEntitlement`（60s access 窗口 + in-flight 合并 + 轮次完成强制刷新），重置/撒花 UI 状态归 store 化的 `useCodingPlanQuotaResetUi`；余量 pill 只迁移展示宿主与打开时机（hover → 点击），不新增第二份数据状态。
 
 ## 验收场景
 
@@ -78,6 +78,7 @@ ConversationComposer ──> ChatSessionStats（输入框下方展示）
 6. 统计行位于 composer 输入区域下方，与输入框水平居中；390px 宽度下不横向溢出；统计行存在时页面底部不再保留额外的 16px dock 留白。
 7. 现有队列/状态胶囊、发送按钮和移动端布局行为不变。
 8. 持久化种子和 live 事件不会重复累计；hydration 合成事件不污染统计。
+9. 一轮执行完成（`prewarming` / `running` 进入 `completedSuccess` / `completedInterrupted` / `error`）后，输入框下方余量自动静默刷新一次当前 provider 对应的余量来源；未展示余量来源的 provider 不发请求，切换会话、冷恢复初始帧及流式/工具事件不触发。
 
 ## 验证
 

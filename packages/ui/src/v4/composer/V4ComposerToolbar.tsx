@@ -403,6 +403,16 @@ export interface ComposerUsagePanels {
   providerBalance: ChatProviderBalanceConfig | undefined;
 }
 
+function isComposerTurnRunningPhase(phase: SessionPhase | null): boolean {
+  return phase === "prewarming" || phase === "running";
+}
+
+function isComposerTurnCompletedPhase(phase: SessionPhase | null): boolean {
+  return (
+    phase === "completedSuccess" || phase === "completedInterrupted" || phase === "error"
+  );
+}
+
 /**
  * 余量面板（GLM Coding Plan / Start Plan / 第三方 provider 余额）配置的唯一构建入口。
  *
@@ -416,6 +426,10 @@ export function useComposerUsagePanelConfigs(params: {
   providerId: string | null | undefined;
   activeConfigPicker: V4ComposerConfigPicker | null;
   modelSelectionView?: ModelSelectionView | null;
+  /** 当前会话阶段；每轮执行结束时刷新当前 provider 余量。 */
+  phase?: SessionPhase | null;
+  /** 会话身份；切换会话时重置阶段边沿，避免历史/切换帧误触发刷新。 */
+  sessionId?: string | null;
 }): ComposerUsagePanels {
   const { intl } = useZCodeIntl();
   const { openCodingPlanUpgrade } = useCodingPlanUpgradeDialog();
@@ -780,6 +794,53 @@ export function useComposerUsagePanelConfigs(params: {
     hasChatCodingPlanUsageRemaining(codingPlanUsageRemainingConfig)
       ? codingPlanUsageRemainingConfig
       : undefined;
+  const hasPlanBalance = Boolean(codingPlanUsageRemaining || contextStartPlanBalance);
+  const previousTurnScopeRef = useRef<{
+    sessionId: string | null;
+    phase: SessionPhase | null;
+  }>({
+    sessionId: params.sessionId ?? null,
+    phase: params.phase ?? null,
+  });
+  const providerBalanceSupported = providerBalanceEntitlement.supported;
+  const providerBalanceRefresh = providerBalanceEntitlement.refresh;
+  const refreshAfterCompletedTurn = useCallback(() => {
+    const refreshJobs: Promise<void>[] = [];
+    if (hasPlanBalance) {
+      refreshJobs.push(
+        refreshTaskEntitlements({ force: true, silent: true, reason: "turn-complete" }),
+      );
+    }
+    if (providerBalanceSupported) {
+      refreshJobs.push(
+        providerBalanceRefresh({
+          force: true,
+          silent: true,
+          reason: "turn-complete",
+        }),
+      );
+    }
+    if (refreshJobs.length === 0) {
+      return;
+    }
+    void Promise.allSettled(refreshJobs);
+  }, [hasPlanBalance, providerBalanceRefresh, providerBalanceSupported, refreshTaskEntitlements]);
+  useEffect(() => {
+    const sessionId = params.sessionId ?? null;
+    const phase = params.phase ?? null;
+    const previous = previousTurnScopeRef.current;
+    previousTurnScopeRef.current = { sessionId, phase };
+    // 切换会话/草稿 scope 时只重置阶段边沿，不能把历史终态帧当成刚完成的一轮。
+    if (previous.sessionId !== sessionId) {
+      return;
+    }
+    if (!isComposerTurnRunningPhase(previous.phase) || !isComposerTurnCompletedPhase(phase)) {
+      return;
+    }
+    // 原因：输入框下方余量 pill 原先只在首次加载和打开面板时刷新，每轮执行结束
+    // 仍要用户手动触发；在 running/prewarming → 终态边沿静默刷新当前 provider。
+    refreshAfterCompletedTurn();
+  }, [params.phase, params.sessionId, refreshAfterCompletedTurn]);
 
   // 输出对象保持 memo 稳定：identity 每渲染变化会击穿 toolbar memo（见 JSDoc）。
   return useMemo(
