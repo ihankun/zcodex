@@ -24,6 +24,15 @@ export const BUILTIN_MODEL_PROVIDER_IDS = {
   bigmodelStartPlan: "account:bigmodel-start-plan",
 } as const;
 
+/** OpenAI 账户型 Provider 的登录方式；与 opencodex OpenAI 集成的方法 ID 对齐。 */
+export const OPENAI_ACCOUNT_METHODS = [
+  "chatgpt-token-sharing",
+  "chatgpt-browser",
+  "chatgpt-headless",
+] as const;
+
+export type OpenaiAccountMethod = (typeof OPENAI_ACCOUNT_METHODS)[number];
+
 export type BuiltinOAuthProviderId = keyof typeof BUILTIN_MODEL_PROVIDER_IDS;
 
 export type BuiltinModelProviderId = (typeof BUILTIN_MODEL_PROVIDER_IDS)[BuiltinOAuthProviderId];

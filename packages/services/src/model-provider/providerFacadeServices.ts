@@ -1,5 +1,5 @@
 import type { Event } from "@zcode/rpc";
-import { ServiceChannels } from "@zcode/shared";
+import { ServiceChannels, type OpenaiAccountMethod } from "@zcode/shared";
 import {
   type ModelConfigObject,
   type ModelId,
@@ -108,6 +108,53 @@ export interface IDeepseekAccountControl {
   cancel(): Promise<void>;
 }
 
+export interface OpenaiLoginBeginView {
+  readonly status: "pending" | "already-connected";
+  readonly method: OpenaiAccountMethod;
+  readonly providerId?: ProviderId;
+  readonly authorizeUrl?: string;
+  readonly userCode?: string;
+  readonly verificationUri?: string;
+  readonly expiresAt?: number;
+  readonly intervalMs?: number;
+}
+
+export type OpenaiLoginPollView =
+  | { readonly status: "pending"; readonly intervalMs?: number }
+  | {
+      readonly status: "success";
+      readonly method: OpenaiAccountMethod;
+      readonly providerId: ProviderId;
+      readonly modelCount: number;
+    }
+  | {
+      readonly status: "expired" | "denied" | "cancelled" | "error";
+      readonly message?: string;
+    };
+
+export interface OpenaiAccountStatusView {
+  readonly connected: boolean;
+  readonly availability: "available" | "unavailable";
+  readonly unavailableReason?: "not-authenticated" | "credential-failed";
+  readonly accountID?: string;
+  readonly email?: string;
+  readonly providerId?: ProviderId;
+  readonly modelCount: number;
+}
+
+/** Host 内部的 OpenAI ChatGPT/Codex 登录编排；Renderer 不接触 token。 */
+export interface IOpenaiAccountControl {
+  begin(options: {
+    readonly method: OpenaiAccountMethod;
+    readonly force?: boolean;
+    readonly locale?: "zh-CN" | "en-US";
+  }): Promise<OpenaiLoginBeginView>;
+  poll(): Promise<OpenaiLoginPollView>;
+  status(method: OpenaiAccountMethod): Promise<OpenaiAccountStatusView>;
+  logout(method: OpenaiAccountMethod): Promise<OpenaiAccountStatusView>;
+  cancel(): Promise<void>;
+}
+
 export interface IProviderSettingsService {
   readonly onDidChange: Event<ProviderSettingsView>;
   getView(): Promise<ProviderSettingsView>;
@@ -164,6 +211,16 @@ export interface IProviderSettingsService {
   getDeepseekAccountStatus?(): Promise<DeepseekAccountStatusView>;
   logoutDeepseekAccount?(): Promise<DeepseekAccountStatusView>;
   cancelDeepseekLogin?(): Promise<void>;
+  /** OpenAI ChatGPT / Codex 账户登录；仅装配了 OpenAI 账户能力的 Host 提供。 */
+  beginOpenaiLogin?(options: {
+    readonly method: OpenaiAccountMethod;
+    readonly force?: boolean;
+    readonly locale?: "zh-CN" | "en-US";
+  }): Promise<OpenaiLoginBeginView>;
+  pollOpenaiLogin?(): Promise<OpenaiLoginPollView>;
+  getOpenaiAccountStatus?(method: OpenaiAccountMethod): Promise<OpenaiAccountStatusView>;
+  logoutOpenaiAccount?(method: OpenaiAccountMethod): Promise<OpenaiAccountStatusView>;
+  cancelOpenaiLogin?(): Promise<void>;
 }
 
 export const IProviderSettingsService = createServiceDescriptor<IProviderSettingsService>(
@@ -208,6 +265,7 @@ export function createProviderSettingsService(
   testConnectivity?: ProviderSettingsConnectivityTester,
   opencodeAccount?: IOpencodeAccountControl,
   deepseekAccount?: IDeepseekAccountControl,
+  openaiAccount?: IOpenaiAccountControl,
 ): IProviderSettingsService {
   return {
     onDidChange: toEvent((listener) => facade.onDidChange(listener)),
@@ -352,6 +410,34 @@ export function createProviderSettingsService(
           cancelDeepseekLogin: async () => {
             await ensureReady();
             return deepseekAccount.cancel();
+          },
+        }
+      : {}),
+    ...(openaiAccount
+      ? {
+          beginOpenaiLogin: async (options: {
+            readonly method: OpenaiAccountMethod;
+            readonly force?: boolean;
+            readonly locale?: "zh-CN" | "en-US";
+          }) => {
+            await ensureReady();
+            return openaiAccount.begin(options);
+          },
+          pollOpenaiLogin: async () => {
+            await ensureReady();
+            return openaiAccount.poll();
+          },
+          getOpenaiAccountStatus: async (method: OpenaiAccountMethod) => {
+            await ensureReady();
+            return openaiAccount.status(method);
+          },
+          logoutOpenaiAccount: async (method: OpenaiAccountMethod) => {
+            await ensureReady();
+            return openaiAccount.logout(method);
+          },
+          cancelOpenaiLogin: async () => {
+            await ensureReady();
+            return openaiAccount.cancel();
           },
         }
       : {}),

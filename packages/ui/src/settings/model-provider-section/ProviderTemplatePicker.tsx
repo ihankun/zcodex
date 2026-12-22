@@ -2,7 +2,11 @@ import type { ProviderSettingsView } from "@zcode/services";
 import type { BuiltinModelProviderId } from "@zcode/shared";
 import { ArrowLeftIcon, ChevronRightIcon, PlusIcon } from "lucide-react";
 import { resolveProviderTemplateName } from "@zcode/provider";
-import { OFFICIAL_PROVIDER_TEMPLATE_IDS, toZhOrEnLocale } from "@zcode/shared";
+import {
+  OFFICIAL_PROVIDER_TEMPLATE_IDS,
+  toZhOrEnLocale,
+  type OpenaiAccountMethod,
+} from "@zcode/shared";
 import { useMemo, useState, type ReactNode } from "react";
 import {
   TID_MODEL_PROVIDER_TEMPLATE_BACK_BUTTON,
@@ -59,13 +63,22 @@ function compareVendorGroups(a: ProviderTemplateVendorGroup, b: ProviderTemplate
   );
 }
 
-function resolveTemplateAccountKind(template: ProviderTemplate): "opencode" | "deepseek" | null {
+function resolveTemplateAccountKind(
+  template: ProviderTemplate,
+): "opencode" | "deepseek" | "openai" | null {
   const accessType = template.config.access?.type;
   return accessType === "opencode-account"
     ? "opencode"
     : accessType === "deepseek-account"
       ? "deepseek"
-      : null;
+      : accessType === "openai-account"
+        ? "openai"
+        : null;
+}
+
+function resolveTemplateOpenaiMethod(template: ProviderTemplate): OpenaiAccountMethod | null {
+  const access = template.config.access;
+  return access?.type === "openai-account" && access.method ? access.method : null;
 }
 
 function resolveTemplateVendorKey(template: ProviderTemplate): string {
@@ -220,6 +233,7 @@ export function ProviderTemplatePicker({
   onSelectPreset,
   onConnectOpencode,
   onConnectDeepseek,
+  onConnectOpenai,
   creating,
 }: {
   templates: ProviderSettingsView["providerTemplates"];
@@ -232,6 +246,8 @@ export function ProviderTemplatePicker({
   onConnectOpencode?: (templateId: string) => void;
   /** DeepSeek 账户浏览器登录模板：先授权，成功后再创建 Provider。 */
   onConnectDeepseek?: (templateId: string) => void;
+  /** OpenAI ChatGPT / Codex 登录模板：按方法打开对应授权流程。 */
+  onConnectOpenai?: (method: OpenaiAccountMethod, templateId: string) => void;
   creating: boolean;
 }) {
   const { intl, locale } = useZCodeIntl();
@@ -268,11 +284,23 @@ export function ProviderTemplatePicker({
   const customLabel = intl.formatMessage({ id: "settings.modelProvider.newProviderName" });
   const resolveTemplateDescription = (template: ProviderTemplate) => {
     const accountKind = resolveTemplateAccountKind(template);
-    return accountKind === "opencode"
-      ? intl.formatMessage({ id: "settings.modelProvider.opencodeAccount.browserLogin" })
-      : accountKind === "deepseek"
-        ? intl.formatMessage({ id: "settings.modelProvider.deepseekAccount.browserLogin" })
-        : undefined;
+    if (accountKind === "opencode") {
+      return intl.formatMessage({ id: "settings.modelProvider.opencodeAccount.browserLogin" });
+    }
+    if (accountKind === "deepseek") {
+      return intl.formatMessage({ id: "settings.modelProvider.deepseekAccount.browserLogin" });
+    }
+    if (accountKind === "openai") {
+      const method = resolveTemplateOpenaiMethod(template);
+      return method === "chatgpt-token-sharing"
+        ? intl.formatMessage({ id: "settings.modelProvider.openaiAccount.chatgptLogin" })
+        : method === "chatgpt-browser"
+          ? intl.formatMessage({ id: "settings.modelProvider.openaiAccount.codexBrowserLogin" })
+          : method === "chatgpt-headless"
+            ? intl.formatMessage({ id: "settings.modelProvider.openaiAccount.codexDeviceLogin" })
+            : undefined;
+    }
+    return undefined;
   };
   const createWithFeedback = async (create: () => Promise<void>) => {
     const feedbackKey = "provider-template-create";
@@ -304,6 +332,13 @@ export function ProviderTemplatePicker({
     if (accountKind === "deepseek" && onConnectDeepseek) {
       onConnectDeepseek(template.templateId);
       return;
+    }
+    if (accountKind === "openai" && onConnectOpenai) {
+      const method = resolveTemplateOpenaiMethod(template);
+      if (method) {
+        onConnectOpenai(method, template.templateId);
+        return;
+      }
     }
     void createWithFeedback(() => onCreateFromTemplate(template.templateId));
   };

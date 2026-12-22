@@ -47,7 +47,7 @@ flowchart TD
 
 `providerConfigRules.templateRules` 定义普通 API 模板。维护 `templateId`、本地化名称、Logo、`access`、`api.type/baseUrl`、Key 管理链接与 `builtinModelIds`。模板不携带用户 Key，不是直接可执行的 Provider；实例从模板继承，再叠加 Personal。
 
-当前 API 类型只有 `anthropic-messages`、`openai-chat-completions`、`openai-responses`。Access 仍包含普通 `api-key`、手工套餐 `zhipu-coding-plan-api-key` 和固定账号 `zhipu-account`。手工套餐统一为普通 Key 的后续方案不能提前写成当前实现。
+当前 API 类型只有 `anthropic-messages`、`openai-chat-completions`、`openai-responses`。Access 包含普通 `api-key`、手工套餐 `zhipu-coding-plan-api-key`、固定账号 `zhipu-account`，以及需要 Host 账号服务的 `opencode-account`、`deepseek-account`、`openai-account`（`method` 区分 ChatGPT Token Sharing / Codex 浏览器 / Codex 设备码）。手工套餐统一为普通 Key 的后续方案不能提前写成当前实现。
 
 地域与账号站点分别命名。TokenHub 的 `tencent-tokenhub-cn` / `tencent-tokenhub-intl` 分别表示中国站账号下的广州 / 新加坡 API，展示名称明确地域和中国站归属；模板 ID、API 地址和 Key 管理入口保持不变。中国站官方说明同时列出这两个地域，并要求在同一控制台选择对应地域创建 Key。国际站账户使用另一组域名，不因 API 地址包含 `intl` 就切换获取 Key 的站点。[中国站 API 说明](https://cloud.tencent.com/document/product/1823/130078)、[Key 管理](https://cloud.tencent.com/document/product/1823/130090)、[国际站 API 说明](https://intl.cloud.tencent.com/zh/document/product/1300/78941)。
 
@@ -84,7 +84,7 @@ flowchart TD
 | 国内供应商 | 腾讯 TokenHub                     | 广州 API（中国站）→ 新加坡 API（中国站）                                         |
 | 国内供应商 | 火山方舟                          | API → Coding Plan → Agent Plan                                                   |
 | 国内供应商 | 阶跃星辰                          | API → Step Plan                                                                  |
-| 海外原厂   | OpenAI、Anthropic、xAI、Google    | 按此品牌顺序，各保留已有 API 入口；Google 为 2026-12-01 新增品牌                 |
+| 海外原厂   | OpenAI、Anthropic、xAI、Google    | OpenAI：API → ChatGPT 登录 → Codex 浏览器 → Codex 设备码；其余按此品牌顺序保留已有 API 入口；Google 为 2026-12-01 新增品牌 |
 | 聚合平台   | SiliconFlow、OpenRouter、OpenCode | 按此品牌顺序；OpenCode 内先 Go 后 Zen，各按 Responses → Messages → Chat → Google |
 
 **智谱专区保留已有入口。** ProviderTemplatePicker 仍按 BigModel Coding Plan → Z.ai Coding Plan → BigModel API → Z.ai API 的模板发布顺序维护，不采用 JSON 内这四项之外的产品调整；页面将其与对应 Start Plan preset 合并为 Z.ai / BigModel 两张供应商卡片并按名称混入统一列表排序，点击后进入该品牌的接入方式子页，组内依次展示 Start Plan preset、Coding Plan、API，原有导航与创建动作不变。“创建自定义供应商”是统一列表第一张操作卡，不属于供应商排序。

@@ -50,7 +50,9 @@ export function ModelRowInput({
   const { showFeedback } = useProviderDetailFeedback();
   // 登录 Provider 的模型 ID 由 workspace 同步决定，重命名会在下次同步时丢失。
   const managedAccount =
-    providerAccess?.type === "opencode-account" || providerAccess?.type === "deepseek-account";
+    providerAccess?.type === "opencode-account" ||
+    providerAccess?.type === "deepseek-account" ||
+    providerAccess?.type === "openai-account";
   const [isTesting, setIsTesting] = useState(false);
   const [metadataDialogOpen, setMetadataDialogOpen] = useState(false);
   const [metadataSaving, setMetadataSaving] = useState(false);

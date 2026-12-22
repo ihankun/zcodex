@@ -27,9 +27,13 @@ import {
   type DeepseekLoginPollView,
   type IDeepseekAccountControl,
   type IModelSelectionService,
+  type IOpenaiAccountControl,
   type IOpencodeAccountControl,
   type IProviderSettingsService,
   type ModelSelectionConfiguredDefaultSource,
+  type OpenaiAccountStatusView,
+  type OpenaiLoginBeginView,
+  type OpenaiLoginPollView,
   type OpencodeAccountStatusView,
   type OpencodeLoginBeginView,
   type OpencodeLoginPollView,
@@ -41,6 +45,8 @@ import {
   type OpencodeWorkspaceModel,
 } from "./opencodeAccountService.js";
 import type { DeepseekAccountService } from "./deepseekAccountService.js";
+import type { OpenaiAccountService } from "./openaiAccountService.js";
+import type { OpenaiAccountMethod } from "@zcode/shared";
 import { createServiceLogger } from "#src/logger/serviceLogger.js";
 
 const log = createServiceLogger("provider-runtime");
@@ -50,6 +56,7 @@ export interface ProviderRuntimeOptions extends ProviderConfigRuntimeOptions {
   readonly testConnectivity?: ProviderSettingsConnectivityTester;
   readonly opencodeAccount?: OpencodeAccountService;
   readonly deepseekAccount?: DeepseekAccountService;
+  readonly openaiAccount?: OpenaiAccountService;
 }
 
 export interface ProviderRuntimeDependencies {
@@ -59,6 +66,7 @@ export interface ProviderRuntimeDependencies {
   readonly testConnectivity?: ProviderSettingsConnectivityTester;
   readonly opencodeAccount?: OpencodeAccountService;
   readonly deepseekAccount?: DeepseekAccountService;
+  readonly openaiAccount?: OpenaiAccountService;
   readonly modelSelectionConfiguredDefaultSource?: ModelSelectionConfiguredDefaultSource;
   readonly disposeModelSelectionConfiguredDefaultSource?: () => void;
 }
@@ -96,6 +104,7 @@ export class ProviderRuntime {
   readonly #disposeModelSelectionConfiguredDefaultSource?: () => void;
   readonly #disposeOpencodeAccountChange?: () => void;
   readonly #disposeDeepseekAccountChange?: () => void;
+  readonly #disposeOpenaiAccountChange?: () => void;
   #startPromise: ReturnType<ProviderRegistryService["start"]> | null = null;
   #disposed = false;
 
@@ -152,12 +161,25 @@ export class ProviderRuntime {
         // 刷新失败由 AccountProviderService 的 last-known-good 与错误事件处理。
       });
     });
+    const openaiAccountControl = dependencies.openaiAccount
+      ? createOpenaiAccountControl({
+          account: dependencies.openaiAccount,
+          facade: settingsFacade,
+          refreshAccountSource: () => accountSource.refresh?.("openai-account"),
+        })
+      : undefined;
+    this.#disposeOpenaiAccountChange = dependencies.openaiAccount?.onDidChange(() => {
+      void Promise.resolve(accountSource.refresh?.("openai-account")).catch(() => {
+        // 刷新失败由 AccountProviderService 的 last-known-good 与错误事件处理。
+      });
+    });
     this.providerSettings = createProviderSettingsService(
       settingsFacade,
       ensureReady,
       dependencies.testConnectivity,
       opencodeAccountControl,
       deepseekAccountControl,
+      openaiAccountControl,
     );
     this.#modelSelectionRuntime = createModelSelectionService(
       createNodeModelSelectionFacade(this.registryService),
@@ -184,6 +206,7 @@ export class ProviderRuntime {
     this.#disposeBuiltinRecovery();
     this.#disposeOpencodeAccountChange?.();
     this.#disposeDeepseekAccountChange?.();
+    this.#disposeOpenaiAccountChange?.();
     this.#modelSelectionRuntime.dispose();
     this.registryService.dispose();
     this.#disposeAccountSource?.();
@@ -470,6 +493,108 @@ function createDeepseekAccountControl(input: {
       await input.account.logout();
       await input.refreshAccountSource();
       return status();
+    },
+    async cancel(): Promise<void> {
+      await input.account.cancelLogin();
+    },
+  };
+}
+
+const OPENAI_ACCOUNT_TEMPLATE_IDS: Readonly<Record<OpenaiAccountMethod, string>> = {
+  "chatgpt-token-sharing": "openai-account",
+  "chatgpt-browser": "openai-codex-browser",
+  "chatgpt-headless": "openai-codex-headless",
+};
+
+/** OpenAI 三种登录方式共享 Host 服务，但各自对应独立模板与 Provider 实例。 */
+function createOpenaiAccountControl(input: {
+  readonly account: OpenaiAccountService;
+  readonly facade: ProviderSettingsFacade;
+  readonly refreshAccountSource: () => Promise<unknown> | unknown;
+}): IOpenaiAccountControl {
+  let preferredLocale: "zh-CN" | "en-US" = "en-US";
+
+  const findProvider = (view: ProviderSettingsView, method: OpenaiAccountMethod) => {
+    const templateId = OPENAI_ACCOUNT_TEMPLATE_IDS[method];
+    return view.providers.find((provider) => provider.templateId === templateId);
+  };
+
+  const ensureProvider = async (
+    method: OpenaiAccountMethod,
+  ): Promise<{ providerId: ProviderId; modelCount: number }> => {
+    const view = input.facade.getView();
+    const existing = findProvider(view, method);
+    if (existing) {
+      return { providerId: existing.providerId, modelCount: existing.models.length };
+    }
+    const templateId = OPENAI_ACCOUNT_TEMPLATE_IDS[method];
+    const created = await input.facade.createPersonalProvider({
+      templateId,
+      locale: preferredLocale,
+      initialConfig: { access: { type: "openai-account", method } },
+    });
+    await input.refreshAccountSource();
+    const next = input.facade.getView();
+    const provider = next.providers.find(
+      (candidate) => candidate.providerId === created.providerId,
+    );
+    return { providerId: created.providerId, modelCount: provider?.models.length ?? 0 };
+  };
+
+  const status = async (method: OpenaiAccountMethod): Promise<OpenaiAccountStatusView> => {
+    const [accountStatus, view] = await Promise.all([
+      input.account.getStatus(method),
+      Promise.resolve(input.facade.getView()),
+    ]);
+    const provider = findProvider(view, method);
+    return {
+      connected: accountStatus.connected,
+      availability: accountStatus.availability,
+      ...(accountStatus.unavailableReason
+        ? { unavailableReason: accountStatus.unavailableReason }
+        : {}),
+      ...(accountStatus.accountID ? { accountID: accountStatus.accountID } : {}),
+      ...(accountStatus.email ? { email: accountStatus.email } : {}),
+      ...(provider ? { providerId: provider.providerId } : {}),
+      modelCount: provider?.models.length ?? 0,
+    };
+  };
+
+  return {
+    async begin(options): Promise<OpenaiLoginBeginView> {
+      if (options.locale) preferredLocale = options.locale;
+      const result = await input.account.beginLogin(options);
+      if (result.status === "already-connected") {
+        const ensured = await ensureProvider(options.method);
+        await input.refreshAccountSource();
+        return {
+          status: "already-connected",
+          method: options.method,
+          providerId: ensured.providerId,
+        };
+      }
+      return {
+        status: "pending",
+        method: result.method,
+        ...(result.authorizeUrl ? { authorizeUrl: result.authorizeUrl } : {}),
+        ...(result.userCode ? { userCode: result.userCode } : {}),
+        ...(result.verificationUri ? { verificationUri: result.verificationUri } : {}),
+        expiresAt: result.expiresAt,
+        intervalMs: result.intervalMs,
+      };
+    },
+    async poll(): Promise<OpenaiLoginPollView> {
+      const result = await input.account.pollLogin();
+      if (result.status !== "success") return result;
+      const ensured = await ensureProvider(result.method);
+      await input.refreshAccountSource();
+      return { status: "success", method: result.method, ...ensured };
+    },
+    status,
+    async logout(method): Promise<OpenaiAccountStatusView> {
+      await input.account.logout(method);
+      await input.refreshAccountSource();
+      return status(method);
     },
     async cancel(): Promise<void> {
       await input.account.cancelLogin();

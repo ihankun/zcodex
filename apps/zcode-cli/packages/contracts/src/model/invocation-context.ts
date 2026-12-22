@@ -1,6 +1,6 @@
 import type { RequestVerificationReason } from "@zcode/shared";
 import { AsyncLocalStorage } from "node:async_hooks";
-import type { ZCodeProviderAccountAccess } from "@zcode/shared";
+import type { OpenaiAccountMethod, ZCodeProviderAccountAccess } from "@zcode/shared";
 import type { ModelApiCallObservation } from "../telemetry/index.js";
 import type { TraceContext } from "../tracing/tracer.js";
 import type {
@@ -87,6 +87,8 @@ export interface ModelInvocationContext {
     opencodeAccount?: true;
     /** DeepSeek 账户登录 Provider 的请求期 token；不携带账号套餐字段。 */
     deepseekAccount?: true;
+    /** OpenAI ChatGPT / Codex 账户登录 Provider 的请求期凭据；按方法选择 Host 凭据。 */
+    openaiAccount?: { readonly method: OpenaiAccountMethod };
     expectedAccountScope?: string;
     rejectedProjectTokenFingerprint?: string;
     attempt: number;

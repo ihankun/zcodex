@@ -836,6 +836,11 @@ function normalizeRenamedProviderLabels(providers: ProviderConfigMap): ProviderC
       from: ["DeepSeek"],
       to: "DeepSeek API",
     },
+    {
+      templateId: "openai",
+      from: ["OpenAI"],
+      to: "OpenAI API",
+    },
   ];
   return new ProviderConfigMap(
     providers.rules().map((rule) => {

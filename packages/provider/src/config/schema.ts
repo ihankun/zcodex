@@ -5,6 +5,7 @@ import { ModelConfig, ModelConfigRules } from "./model-config.js";
 import {
   ApiKeyAccessConfig,
   DeepseekAccountAccessConfig,
+  OpenaiAccountAccessConfig,
   OpencodeAccountAccessConfig,
   ProviderApiConfig,
   ProviderConfig,
@@ -31,7 +32,16 @@ const accountProviderConfigSchema = providerConfigDataSchema
     // Account 运行时快照只表达权益，不携带凭据或套餐细节。
     access: z
       .object({
-        type: z.enum(["zhipu-account", "opencode-account", "deepseek-account"]),
+        type: z.enum([
+          "zhipu-account",
+          "opencode-account",
+          "deepseek-account",
+          "openai-account",
+        ]),
+        method: z
+          .enum(["chatgpt-token-sharing", "chatgpt-browser", "chatgpt-headless"])
+          .nullable()
+          .optional(),
         entitled: z.boolean().nullable().optional(),
       })
       .strict()
@@ -164,7 +174,9 @@ function createProviderConfig(config: z.infer<typeof providerConfigDataSchema>):
             ? new OpencodeAccountAccessConfig(config.access)
             : config.access.type === "deepseek-account"
               ? new DeepseekAccountAccessConfig(config.access)
-              : new ApiKeyAccessConfig(config.access),
+              : config.access.type === "openai-account"
+                ? new OpenaiAccountAccessConfig(config.access)
+                : new ApiKeyAccessConfig(config.access),
     api: config.api == null ? config.api : new ProviderApiConfig(config.api),
   });
 }

@@ -16,6 +16,7 @@ import { AccountProviderService, createAccountProviderConfigResolver } from "@zc
 import {
   resolveStartPlanFamilyFromOAuthProvider,
   type ApiClient,
+  type OpenaiAccountMethod,
   type ProviderFamilyConnectionSelectionSettings,
   type ProviderFamilyDomain,
   type ZCodeAccountAccess,
@@ -77,6 +78,15 @@ export interface AccountProviderConnectionResolverOptions {
       readonly availability: "available" | "unavailable";
       readonly unavailableReason?: AccountProviderUnavailableReason;
       readonly userId?: string;
+    }>;
+  };
+  /** OpenAI ChatGPT / Codex 账户登录 Provider 的账号事实；按登录方法隔离。 */
+  readonly openaiAccount?: {
+    getStatus(method: OpenaiAccountMethod): Promise<{
+      readonly availability: "available" | "unavailable";
+      readonly unavailableReason?: AccountProviderUnavailableReason;
+      readonly accountID?: string;
+      readonly email?: string;
     }>;
   };
 }
@@ -366,6 +376,53 @@ export function createAccountProviderConnectionResolver(
             providerId,
             status: "available",
             ...(status.userId ? { connectionKey: status.userId } : {}),
+            current: true,
+          });
+          continue;
+        }
+        connections.push({
+          providerId,
+          status: "unavailable",
+          unavailableReason: status.unavailableReason ?? "not-authenticated",
+        });
+      }
+    }
+
+    // OpenAI 账户登录按方法使用独立 Host 凭据；同一方法只查询一次状态。
+    const openaiProviders = configuredProviders
+      .entries()
+      .filter(([, config]) => config.access?.type === "openai-account");
+    if (openaiProviders.length > 0) {
+      const statusByMethod = new Map<
+        OpenaiAccountMethod,
+        Awaited<ReturnType<NonNullable<typeof options.openaiAccount>["getStatus"]>> | undefined
+      >();
+      for (const [providerId, config] of openaiProviders) {
+        const method = config.access?.type === "openai-account" ? config.access.method : undefined;
+        if (!method) {
+          connections.push({
+            providerId,
+            status: "unavailable",
+            unavailableReason: "not-authenticated",
+          });
+          continue;
+        }
+        let status = statusByMethod.get(method);
+        if (!statusByMethod.has(method)) {
+          status = await options.openaiAccount?.getStatus(method);
+          statusByMethod.set(method, status);
+        }
+        if (!status) {
+          connections.push({ providerId, status: "unknown" });
+          continue;
+        }
+        if (status.availability === "available") {
+          connections.push({
+            providerId,
+            status: "available",
+            ...(status.email || status.accountID
+              ? { connectionKey: status.email ?? status.accountID }
+              : {}),
             current: true,
           });
           continue;

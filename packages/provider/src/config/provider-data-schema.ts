@@ -87,17 +87,42 @@ export const deepseekAccountAccessDataSchema = z
   })
   .strict();
 
+/**
+ * OpenAI 账户登录的 Provider（ChatGPT Token Sharing / Codex 浏览器 / Codex 设备码）。
+ * method 由模板声明，用户配置只继承；entitled 只由 Account Overlay 写入运行时快照。
+ */
+export const openaiAccountMethodDataSchema = z.enum([
+  "chatgpt-token-sharing",
+  "chatgpt-browser",
+  "chatgpt-headless",
+]);
+export const completeOpenaiAccountAccessDataSchema = z
+  .object({
+    type: z.literal("openai-account"),
+    method: openaiAccountMethodDataSchema,
+    entitled: z.boolean(),
+  })
+  .strict();
+export const openaiAccountAccessDataSchema = z
+  .object({
+    ...sparseShape(completeOpenaiAccountAccessDataSchema.shape),
+    type: completeOpenaiAccountAccessDataSchema.shape.type,
+  })
+  .strict();
+
 export const providerAccessDataSchema = z.discriminatedUnion("type", [
   apiKeyAccessDataSchema,
   zhipuAccountAccessDataSchema,
   opencodeAccountAccessDataSchema,
   deepseekAccountAccessDataSchema,
+  openaiAccountAccessDataSchema,
 ]);
 export const completeProviderAccessDataSchema = z.discriminatedUnion("type", [
   completeApiKeyAccessDataSchema,
   completeZhipuAccountAccessDataSchema,
   completeOpencodeAccountAccessDataSchema,
   completeDeepseekAccountAccessDataSchema,
+  completeOpenaiAccountAccessDataSchema,
 ]);
 
 export const completeProviderApiDataSchema = z

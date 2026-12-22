@@ -27,7 +27,7 @@ import type {
   PendingTurnAttachment,
   WorktreeCreationFact,
 } from "@zcode/contracts";
-import type { ZCodeProviderAccountAccess } from "@zcode/shared";
+import type { OpenaiAccountMethod, ZCodeProviderAccountAccess } from "@zcode/shared";
 import type { EffectiveModelSelectionResolver } from "@zcode/shared/model-selection";
 import type { RuntimeMessageEntry } from "../agent/message-history.js";
 import type { ProviderToolRound } from "./provider-tool-rounds/contract.js";
@@ -502,6 +502,8 @@ export interface ProviderRuntimeHeadersPort {
     opencodeAccount?: true;
     /** DeepSeek 账户登录 Provider 的请求期 token；不携带账号套餐字段。 */
     deepseekAccount?: true;
+    /** OpenAI ChatGPT / Codex 账户登录 Provider 的请求期凭据；按方法选择 Host 凭据。 */
+    openaiAccount?: { readonly method: OpenaiAccountMethod };
     expectedAccountScope?: string;
     rejectedProjectTokenFingerprint?: string;
     abortSignal?: AbortSignal;

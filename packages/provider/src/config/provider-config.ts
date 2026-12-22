@@ -6,6 +6,8 @@ import {
   completeZhipuAccountAccessDataSchema,
   completeOpencodeAccountAccessDataSchema,
   completeDeepseekAccountAccessDataSchema,
+  completeOpenaiAccountAccessDataSchema,
+  openaiAccountMethodDataSchema,
   completeProviderApiDataSchema,
   completeProviderConfigDataSchema,
   type providerApiTypeDataSchema,
@@ -17,6 +19,7 @@ import {
   type zhipuAccountAccessDataSchema,
   type opencodeAccountAccessDataSchema,
   type deepseekAccountAccessDataSchema,
+  type openaiAccountAccessDataSchema,
   type providerAccessDataSchema,
   type providerApiDataSchema,
   type providerConfigDataSchema,
@@ -27,6 +30,7 @@ import { validateConfigSchema } from "./schema-validation.js";
 import type { ModelId, ProviderId, ProviderTemplateId } from "./ids.js";
 import type { ProviderConfigRuleData } from "./rule-data-schema.js";
 
+export type OpenaiAccountMethod = z.infer<typeof openaiAccountMethodDataSchema>;
 export type ProviderApiType = z.infer<typeof providerApiTypeDataSchema>;
 export type ProviderGroup = z.infer<typeof providerGroupDataSchema>;
 export type ZhipuAccountMode = z.infer<typeof zhipuAccountModeDataSchema>;
@@ -191,11 +195,53 @@ export class DeepseekAccountAccessConfig extends ConfigOverlay<DeepseekAccountAc
   }
 }
 
+export type OpenaiAccountAccessConfigInput = Omit<OpenaiAccountAccessConfigObject, "type">;
+
+export type OpenaiAccountAccessConfigObject = Readonly<
+  z.infer<typeof openaiAccountAccessDataSchema>
+>;
+
+/**
+ * OpenAI 账户登录。method 由模板声明并被个人/账户层继承，entitled 只由 Account Overlay
+ * 写入运行时快照；配置文件里只有 type（与方法继承）。
+ */
+export class OpenaiAccountAccessConfig extends ConfigOverlay<OpenaiAccountAccessConfig> {
+  readonly type = "openai-account" as const;
+  readonly method?: OpenaiAccountAccessConfigInput["method"];
+  readonly entitled?: OpenaiAccountAccessConfigInput["entitled"];
+
+  constructor(input: OpenaiAccountAccessConfigInput = {}) {
+    super();
+    this.method = input.method;
+    this.entitled = input.entitled;
+    Object.freeze(this);
+  }
+
+  overlay(next: OpenaiAccountAccessConfig): OpenaiAccountAccessConfig {
+    return new OpenaiAccountAccessConfig({
+      method: this.overlayValue(this.method, next.method),
+      entitled: this.overlayValue(this.entitled, next.entitled),
+    });
+  }
+
+  validateComplete(path: readonly string[] = []): readonly ConfigValidationIssue[] {
+    return validateConfigSchema(completeOpenaiAccountAccessDataSchema, this.toJSON(), path);
+  }
+
+  toJSON(): OpenaiAccountAccessConfigObject {
+    return {
+      type: this.type,
+      ...objectWithoutUndefined({ method: this.method, entitled: this.entitled }),
+    };
+  }
+}
+
 export type ProviderAccessConfig =
   | ApiKeyAccessConfig
   | ZhipuAccountAccessConfig
   | OpencodeAccountAccessConfig
-  | DeepseekAccountAccessConfig;
+  | DeepseekAccountAccessConfig
+  | OpenaiAccountAccessConfig;
 
 export type ProviderAccessConfigObject = Readonly<z.infer<typeof providerAccessDataSchema>>;
 
@@ -593,6 +639,8 @@ function overlayProviderAccess(
       return current.overlay(next as OpencodeAccountAccessConfig);
     case "deepseek-account":
       return current.overlay(next as DeepseekAccountAccessConfig);
+    case "openai-account":
+      return current.overlay(next as OpenaiAccountAccessConfig);
   }
 }
 

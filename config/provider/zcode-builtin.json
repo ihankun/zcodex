@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "revision": 56,
+  "revision": 57,
   "config": {
     "providerConfigRules": {
       "templateRules": [
@@ -683,8 +683,8 @@
         {
           "templateId": "openai",
           "templateNameMap": {
-            "zh-CN": "OpenAI",
-            "en-US": "OpenAI"
+            "zh-CN": "OpenAI API",
+            "en-US": "OpenAI API"
           },
           "config": {
             "access": {
@@ -709,6 +709,104 @@
               "gpt-5.4-mini",
               "gpt-5.4-nano",
               "gpt-5.3-codex"
+            ],
+            "logo": {
+              "type": "builtin",
+              "key": "openai"
+            }
+          }
+        },
+        {
+          "templateId": "openai-account",
+          "templateNameMap": {
+            "zh-CN": "OpenAI",
+            "en-US": "OpenAI"
+          },
+          "config": {
+            "access": {
+              "type": "openai-account",
+              "method": "chatgpt-token-sharing"
+            },
+            "api": {
+              "type": "openai-responses",
+              "baseUrl": "https://api.openai.com/v1"
+            },
+            "builtinModelIds": [
+              "gpt-6-astra",
+              "gpt-5.6-terra",
+              "gpt-6.1-sol",
+              "gpt-6.1-terra",
+              "gpt-6-luna",
+              "gpt-5.6-sol",
+              "gpt-5.6-luna"
+            ],
+            "logo": {
+              "type": "builtin",
+              "key": "openai"
+            }
+          }
+        },
+        {
+          "templateId": "openai-codex-browser",
+          "templateNameMap": {
+            "zh-CN": "OpenAI Codex 浏览器",
+            "en-US": "OpenAI Codex browser"
+          },
+          "config": {
+            "access": {
+              "type": "openai-account",
+              "method": "chatgpt-browser"
+            },
+            "api": {
+              "type": "openai-responses",
+              "baseUrl": "https://chatgpt.com/backend-api/codex",
+              "headers": {
+                "originator": "zcodex",
+                "x-codex-beta-features": "remote_compaction_v2"
+              }
+            },
+            "builtinModelIds": [
+              "gpt-6-astra",
+              "gpt-5.6-terra",
+              "gpt-6.1-sol",
+              "gpt-6.1-terra",
+              "gpt-6-luna",
+              "gpt-5.6-sol",
+              "gpt-5.6-luna"
+            ],
+            "logo": {
+              "type": "builtin",
+              "key": "openai"
+            }
+          }
+        },
+        {
+          "templateId": "openai-codex-headless",
+          "templateNameMap": {
+            "zh-CN": "OpenAI Codex 设备码",
+            "en-US": "OpenAI Codex device code"
+          },
+          "config": {
+            "access": {
+              "type": "openai-account",
+              "method": "chatgpt-headless"
+            },
+            "api": {
+              "type": "openai-responses",
+              "baseUrl": "https://chatgpt.com/backend-api/codex",
+              "headers": {
+                "originator": "zcodex",
+                "x-codex-beta-features": "remote_compaction_v2"
+              }
+            },
+            "builtinModelIds": [
+              "gpt-6-astra",
+              "gpt-5.6-terra",
+              "gpt-6.1-sol",
+              "gpt-6.1-terra",
+              "gpt-6-luna",
+              "gpt-5.6-sol",
+              "gpt-5.6-luna"
             ],
             "logo": {
               "type": "builtin",
@@ -6962,6 +7060,349 @@
               },
               "maxOutputTokens": {
                 "map": "{\"max_output_tokens\": maxOutputTokens}"
+              }
+            }
+          }
+        },
+        {
+          "templateId": "openai-account",
+          "modelId": "gpt-6-astra",
+          "config": {
+            "enabled": true
+          }
+        },
+        {
+          "templateId": "openai-account",
+          "modelId": "gpt-5.6-terra",
+          "config": {
+            "enabled": true
+          }
+        },
+        {
+          "templateId": "openai-account",
+          "modelId": "gpt-6.1-sol",
+          "config": {
+            "enabled": true,
+            "properties": {
+              "contextWindow": 1050000,
+              "inputFormat": {
+                "supportsImage": true,
+                "supportsPdf": true
+              },
+              "supportsJsonSchemaOutput": true
+            },
+            "optionSpecs": {
+              "reasoningLevel": {
+                "values": ["low", "medium", "high", "xhigh", "max"],
+                "map": "{\n  \"reasoning\": {\n    \"effort\": reasoningLevel\n  }\n}"
+              },
+              "maxOutputTokens": {
+                "map": "{\"max_output_tokens\": maxOutputTokens}"
+              }
+            }
+          }
+        },
+        {
+          "templateId": "openai-account",
+          "modelId": "gpt-6.1-terra",
+          "config": {
+            "enabled": true,
+            "properties": {
+              "contextWindow": 1050000,
+              "inputFormat": {
+                "supportsImage": true,
+                "supportsPdf": true
+              },
+              "supportsJsonSchemaOutput": true
+            },
+            "optionSpecs": {
+              "reasoningLevel": {
+                "values": ["none", "low", "medium", "high", "xhigh", "max"],
+                "map": "{\n  \"reasoning\": {\n    \"effort\": reasoningLevel\n  }\n}"
+              },
+              "maxOutputTokens": {
+                "max": 128000,
+                "map": "{\"max_output_tokens\": maxOutputTokens}"
+              }
+            }
+          }
+        },
+        {
+          "templateId": "openai-account",
+          "modelId": "gpt-6-luna",
+          "config": {
+            "enabled": true,
+            "properties": {
+              "contextWindow": 1050000,
+              "inputFormat": {
+                "supportsImage": true,
+                "supportsPdf": true
+              },
+              "supportsJsonSchemaOutput": true
+            },
+            "optionSpecs": {
+              "reasoningLevel": {
+                "values": ["none", "low", "medium", "high", "xhigh", "max"],
+                "map": "{\n  \"reasoning\": {\n    \"effort\": reasoningLevel\n  }\n}"
+              },
+              "maxOutputTokens": {
+                "map": "{\"max_output_tokens\": maxOutputTokens}"
+              }
+            }
+          }
+        },
+        {
+          "templateId": "openai-account",
+          "modelId": "gpt-5.6-sol",
+          "config": {
+            "enabled": false
+          }
+        },
+        {
+          "templateId": "openai-account",
+          "modelId": "gpt-5.6-luna",
+          "config": {
+            "enabled": false
+          }
+        },
+        {
+          "templateId": "openai-codex-browser",
+          "modelId": "gpt-6-astra",
+          "config": {
+            "enabled": true,
+            "optionSpecs": {
+              "maxOutputTokens": {
+                "map": "{\"max_output_tokens\": null}"
+              }
+            }
+          }
+        },
+        {
+          "templateId": "openai-codex-browser",
+          "modelId": "gpt-5.6-terra",
+          "config": {
+            "enabled": true,
+            "optionSpecs": {
+              "maxOutputTokens": {
+                "map": "{\"max_output_tokens\": null}"
+              }
+            }
+          }
+        },
+        {
+          "templateId": "openai-codex-browser",
+          "modelId": "gpt-6.1-sol",
+          "config": {
+            "enabled": true,
+            "properties": {
+              "contextWindow": 1050000,
+              "inputFormat": {
+                "supportsImage": true,
+                "supportsPdf": true
+              },
+              "supportsJsonSchemaOutput": true
+            },
+            "optionSpecs": {
+              "reasoningLevel": {
+                "values": ["low", "medium", "high", "xhigh", "max"],
+                "map": "{\n  \"reasoning\": {\n    \"effort\": reasoningLevel\n  }\n}"
+              },
+              "maxOutputTokens": {
+                "map": "{\"max_output_tokens\": null}"
+              }
+            }
+          }
+        },
+        {
+          "templateId": "openai-codex-browser",
+          "modelId": "gpt-6.1-terra",
+          "config": {
+            "enabled": true,
+            "properties": {
+              "contextWindow": 1050000,
+              "inputFormat": {
+                "supportsImage": true,
+                "supportsPdf": true
+              },
+              "supportsJsonSchemaOutput": true
+            },
+            "optionSpecs": {
+              "reasoningLevel": {
+                "values": ["none", "low", "medium", "high", "xhigh", "max"],
+                "map": "{\n  \"reasoning\": {\n    \"effort\": reasoningLevel\n  }\n}"
+              },
+              "maxOutputTokens": {
+                "max": 128000,
+                "map": "{\"max_output_tokens\": null}"
+              }
+            }
+          }
+        },
+        {
+          "templateId": "openai-codex-browser",
+          "modelId": "gpt-6-luna",
+          "config": {
+            "enabled": true,
+            "properties": {
+              "contextWindow": 1050000,
+              "inputFormat": {
+                "supportsImage": true,
+                "supportsPdf": true
+              },
+              "supportsJsonSchemaOutput": true
+            },
+            "optionSpecs": {
+              "reasoningLevel": {
+                "values": ["none", "low", "medium", "high", "xhigh", "max"],
+                "map": "{\n  \"reasoning\": {\n    \"effort\": reasoningLevel\n  }\n}"
+              },
+              "maxOutputTokens": {
+                "map": "{\"max_output_tokens\": null}"
+              }
+            }
+          }
+        },
+        {
+          "templateId": "openai-codex-browser",
+          "modelId": "gpt-5.6-sol",
+          "config": {
+            "enabled": false,
+            "optionSpecs": {
+              "maxOutputTokens": {
+                "map": "{\"max_output_tokens\": null}"
+              }
+            }
+          }
+        },
+        {
+          "templateId": "openai-codex-browser",
+          "modelId": "gpt-5.6-luna",
+          "config": {
+            "enabled": false,
+            "optionSpecs": {
+              "maxOutputTokens": {
+                "map": "{\"max_output_tokens\": null}"
+              }
+            }
+          }
+        },
+        {
+          "templateId": "openai-codex-headless",
+          "modelId": "gpt-6-astra",
+          "config": {
+            "enabled": true,
+            "optionSpecs": {
+              "maxOutputTokens": {
+                "map": "{\"max_output_tokens\": null}"
+              }
+            }
+          }
+        },
+        {
+          "templateId": "openai-codex-headless",
+          "modelId": "gpt-5.6-terra",
+          "config": {
+            "enabled": true,
+            "optionSpecs": {
+              "maxOutputTokens": {
+                "map": "{\"max_output_tokens\": null}"
+              }
+            }
+          }
+        },
+        {
+          "templateId": "openai-codex-headless",
+          "modelId": "gpt-6.1-sol",
+          "config": {
+            "enabled": true,
+            "properties": {
+              "contextWindow": 1050000,
+              "inputFormat": {
+                "supportsImage": true,
+                "supportsPdf": true
+              },
+              "supportsJsonSchemaOutput": true
+            },
+            "optionSpecs": {
+              "reasoningLevel": {
+                "values": ["low", "medium", "high", "xhigh", "max"],
+                "map": "{\n  \"reasoning\": {\n    \"effort\": reasoningLevel\n  }\n}"
+              },
+              "maxOutputTokens": {
+                "map": "{\"max_output_tokens\": null}"
+              }
+            }
+          }
+        },
+        {
+          "templateId": "openai-codex-headless",
+          "modelId": "gpt-6.1-terra",
+          "config": {
+            "enabled": true,
+            "properties": {
+              "contextWindow": 1050000,
+              "inputFormat": {
+                "supportsImage": true,
+                "supportsPdf": true
+              },
+              "supportsJsonSchemaOutput": true
+            },
+            "optionSpecs": {
+              "reasoningLevel": {
+                "values": ["none", "low", "medium", "high", "xhigh", "max"],
+                "map": "{\n  \"reasoning\": {\n    \"effort\": reasoningLevel\n  }\n}"
+              },
+              "maxOutputTokens": {
+                "max": 128000,
+                "map": "{\"max_output_tokens\": null}"
+              }
+            }
+          }
+        },
+        {
+          "templateId": "openai-codex-headless",
+          "modelId": "gpt-6-luna",
+          "config": {
+            "enabled": true,
+            "properties": {
+              "contextWindow": 1050000,
+              "inputFormat": {
+                "supportsImage": true,
+                "supportsPdf": true
+              },
+              "supportsJsonSchemaOutput": true
+            },
+            "optionSpecs": {
+              "reasoningLevel": {
+                "values": ["none", "low", "medium", "high", "xhigh", "max"],
+                "map": "{\n  \"reasoning\": {\n    \"effort\": reasoningLevel\n  }\n}"
+              },
+              "maxOutputTokens": {
+                "map": "{\"max_output_tokens\": null}"
+              }
+            }
+          }
+        },
+        {
+          "templateId": "openai-codex-headless",
+          "modelId": "gpt-5.6-sol",
+          "config": {
+            "enabled": false,
+            "optionSpecs": {
+              "maxOutputTokens": {
+                "map": "{\"max_output_tokens\": null}"
+              }
+            }
+          }
+        },
+        {
+          "templateId": "openai-codex-headless",
+          "modelId": "gpt-5.6-luna",
+          "config": {
+            "enabled": false,
+            "optionSpecs": {
+              "maxOutputTokens": {
+                "map": "{\"max_output_tokens\": null}"
               }
             }
           }

@@ -2929,6 +2929,12 @@ export const zcodeUserInputResponseSchema = z
   .strict();
 export type ZCodeUserInputResponse = z.infer<typeof zcodeUserInputResponseSchema>;
 
+/** 与 provider-data-schema 的 openaiAccountMethodDataSchema 同值；协议边界只接受这三种方法。 */
+export const zcodeOpenaiAccountMethodSchema = z.enum([
+  "chatgpt-token-sharing",
+  "chatgpt-browser",
+  "chatgpt-headless",
+]);
 export const zcodeProviderRuntimeHeadersRequestReasonSchema = z.enum(requestVerificationReasons);
 export const zcodeProviderRuntimeHeadersRequestParamsSchema = z
   .object({
@@ -2943,6 +2949,8 @@ export const zcodeProviderRuntimeHeadersRequestParamsSchema = z
     opencodeAccount: z.literal(true).optional(),
     /** DeepSeek 账户登录 Provider 的请求期 token；与账号套餐 access 互斥使用。 */
     deepseekAccount: z.literal(true).optional(),
+    /** OpenAI ChatGPT / Codex 账户登录 Provider 的请求期凭据；按模板声明的登录方法隔离。 */
+    openaiAccount: z.object({ method: zcodeOpenaiAccountMethodSchema }).strict().optional(),
     expectedAccountScope: z
       .string()
       .regex(/^[a-f0-9]{64}$/)

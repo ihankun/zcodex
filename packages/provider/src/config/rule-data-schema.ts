@@ -5,6 +5,7 @@ export { manualModelConfigSchema, type ManualModelConfig } from "./manual-model-
 import {
   apiKeyAccessDataSchema,
   deepseekAccountAccessDataSchema,
+  openaiAccountAccessDataSchema,
   opencodeAccountAccessDataSchema,
   personalProviderApiDataSchema,
   providerConfigDataSchema,
@@ -106,6 +107,7 @@ export const providerTemplateConfigRuleSchema = providerTemplateDataSchema.exten
           apiKeyAccessDataSchema.omit({ apiKey: true }),
           opencodeAccountAccessDataSchema,
           deepseekAccountAccessDataSchema,
+          openaiAccountAccessDataSchema,
         ])
         .nullable()
         .optional(),

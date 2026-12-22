@@ -11,7 +11,7 @@ import type {
   ProviderSettingsFormProvider,
   ProviderSettingsFormModel,
 } from "@/lib/providerSettingsFormTypes.js";
-import type { ModelConnectivityResult } from "@zcode/shared";
+import type { ModelConnectivityResult, OpenaiAccountMethod } from "@zcode/shared";
 import type { ProviderApiType } from "@zcode/provider";
 import {
   TID_MODEL_PROVIDER_ADD_MODEL_BUTTON,
@@ -788,6 +788,284 @@ export function ProviderDeepseekAccountSection({ providerId }: { providerId: str
   );
 }
 
+type OpenaiCardLogin =
+  | { readonly kind: "browser"; readonly authorizeUrl: string; readonly intervalMs: number }
+  | {
+      readonly kind: "code";
+      readonly userCode: string;
+      readonly verificationUri: string;
+      readonly intervalMs: number;
+    };
+
+/** OpenAI 账户区块：ChatGPT / Codex 登录由 Host 完成，卡片只展示状态与授权入口。 */
+export function ProviderOpenaiAccountSection({
+  providerId,
+  method,
+}: {
+  providerId: string;
+  method: OpenaiAccountMethod;
+}) {
+  const { intl, locale } = useZCodeIntl();
+  const { providerSettingsService } = useServices();
+  const platform = usePlatform();
+  const [status, setStatus] = useState<{
+    connected: boolean;
+    availability: "available" | "unavailable";
+    unavailableReason?: string;
+    accountID?: string;
+    email?: string;
+    modelCount: number;
+  } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [login, setLogin] = useState<OpenaiCardLogin | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const providerLocale = locale.toLowerCase().startsWith("zh") ? "zh-CN" : "en-US";
+
+  const refreshStatus = useCallback(async () => {
+    const read = providerSettingsService.getOpenaiAccountStatus;
+    if (!read) return;
+    try {
+      setStatus(await read(method));
+    } catch (readError) {
+      logger.warn("[ProviderCardSections] 读取 OpenAI 账户状态失败", readError);
+    }
+  }, [method, providerSettingsService]);
+
+  useEffect(() => {
+    void refreshStatus();
+  }, [refreshStatus, providerId]);
+
+  useEffect(() => {
+    // 凭据失效/刷新由 Host 更新账号事实并刷新 Provider View；卡片跟随同一事件源。
+    const subscription = providerSettingsService.onDidChange(() => {
+      void refreshStatus();
+    });
+    return () => subscription.dispose();
+  }, [providerSettingsService, refreshStatus]);
+
+  useEffect(() => {
+    if (!login) return;
+    const pollLogin = providerSettingsService.pollOpenaiLogin;
+    if (!pollLogin) return;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let intervalMs = login.intervalMs;
+    const poll = async () => {
+      try {
+        const result = await pollLogin();
+        if (cancelled) return;
+        if (result.status === "pending") {
+          intervalMs = result.intervalMs ?? intervalMs;
+          timer = setTimeout(poll, intervalMs);
+          return;
+        }
+        setLogin(null);
+        if (result.status === "success") {
+          await refreshStatus();
+          return;
+        }
+        setError(
+          result.status === "expired"
+            ? intl.formatMessage({ id: "settings.modelProvider.openaiLogin.expired" })
+            : result.status === "denied"
+              ? intl.formatMessage({ id: "settings.modelProvider.openaiLogin.denied" })
+              : result.status === "cancelled"
+                ? intl.formatMessage({ id: "settings.modelProvider.openaiLogin.cancelled" })
+                : (result.message ??
+                  intl.formatMessage({
+                    id: "settings.modelProvider.openaiLogin.genericError",
+                  })),
+        );
+      } catch (pollError) {
+        if (cancelled) return;
+        logger.error("[ProviderCardSections] OpenAI 登录轮询失败", pollError);
+        setLogin(null);
+        setError(
+          intl.formatMessage(
+            { id: "settings.modelProvider.openaiLogin.error" },
+            { error: pollError instanceof Error ? pollError.message : String(pollError) },
+          ),
+        );
+      }
+    };
+    timer = setTimeout(poll, intervalMs);
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, [login, providerSettingsService, refreshStatus, intl]);
+
+  const startLogin = async () => {
+    const beginLogin = providerSettingsService.beginOpenaiLogin;
+    if (!beginLogin) {
+      setError(intl.formatMessage({ id: "settings.modelProvider.openaiAccount.unsupported" }));
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await beginLogin({ method, force: true, locale: providerLocale });
+      if (result.status === "already-connected") {
+        await refreshStatus();
+        return;
+      }
+      if (result.authorizeUrl) {
+        const nextLogin: OpenaiCardLogin = {
+          kind: "browser",
+          authorizeUrl: result.authorizeUrl,
+          intervalMs: result.intervalMs ?? 1_000,
+        };
+        setLogin(nextLogin);
+        platform.openExternal(result.authorizeUrl);
+        return;
+      }
+      if (result.userCode && result.verificationUri) {
+        const nextLogin: OpenaiCardLogin = {
+          kind: "code",
+          userCode: result.userCode,
+          verificationUri: result.verificationUri,
+          intervalMs: result.intervalMs ?? 8_000,
+        };
+        setLogin(nextLogin);
+        platform.openExternal(result.verificationUri);
+        return;
+      }
+      setError(intl.formatMessage({ id: "settings.modelProvider.openaiLogin.invalidResponse" }));
+    } catch (loginError) {
+      logger.error("[ProviderCardSections] 启动 OpenAI 登录失败", loginError);
+      setError(
+        intl.formatMessage(
+          { id: "settings.modelProvider.openaiLogin.error" },
+          { error: loginError instanceof Error ? loginError.message : String(loginError) },
+        ),
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const cancelLogin = async () => {
+    setLogin(null);
+    await providerSettingsService.cancelOpenaiLogin?.();
+  };
+
+  const logout = async () => {
+    const signOut = providerSettingsService.logoutOpenaiAccount;
+    if (!signOut) return;
+    setBusy(true);
+    setError(null);
+    try {
+      setStatus(await signOut(method));
+    } catch (logoutError) {
+      logger.error("[ProviderCardSections] 退出 OpenAI 登录失败", logoutError);
+      setError(
+        intl.formatMessage(
+          { id: "settings.modelProvider.openaiAccount.logoutFailed" },
+          { error: logoutError instanceof Error ? logoutError.message : String(logoutError) },
+        ),
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const connected = status?.connected === true;
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <label className="shrink-0 whitespace-nowrap text-ui-base text-foreground-subtle">
+          {intl.formatMessage({ id: "settings.modelProvider.openaiAccount.title" })}
+        </label>
+        <span
+          className="flex min-w-0 items-center gap-1.5 text-ui-sm"
+          title={status?.email ?? status?.accountID}
+        >
+          <span
+            className={`size-1.5 shrink-0 rounded-full ${connected ? "bg-success" : "bg-foreground-subtlest"}`}
+            aria-hidden="true"
+          />
+          <span className="truncate">
+            {connected
+              ? intl.formatMessage(
+                  { id: "settings.modelProvider.openaiAccount.connected" },
+                  { count: String(status?.modelCount ?? 0) },
+                )
+              : intl.formatMessage({
+                  id: "settings.modelProvider.openaiAccount.disconnected",
+                })}
+          </span>
+        </span>
+      </div>
+      {login ? (
+        <div className="space-y-2 rounded-lg border border-border bg-surface-muted px-3 py-2">
+          {login.kind === "code" ? (
+            <>
+              <p className="text-ui-sm text-foreground-subtle">
+                {intl.formatMessage({ id: "settings.modelProvider.openaiLogin.codeLabel" })}
+              </p>
+              <p className="text-center font-mono text-xl tracking-widest">{login.userCode}</p>
+            </>
+          ) : null}
+          <p className="text-ui-sm text-foreground-subtle">
+            {intl.formatMessage({ id: "settings.modelProvider.openaiLogin.waiting" })}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              size="sm"
+              onClick={() =>
+                platform.openExternal(
+                  login.kind === "browser" ? login.authorizeUrl : login.verificationUri,
+                )
+              }
+            >
+              {intl.formatMessage({ id: "settings.modelProvider.openaiLogin.openBrowser" })}
+            </Button>
+            <Button type="button" size="sm" variant="outline" onClick={() => void cancelLogin()}>
+              {intl.formatMessage({ id: "settings.modelProvider.openaiLogin.close" })}
+            </Button>
+          </div>
+        </div>
+      ) : null}
+      {error ? (
+        <p role="alert" className="text-ui-sm text-destructive">
+          {error}
+        </p>
+      ) : null}
+      <div className="flex flex-wrap gap-2">
+        <Button
+          type="button"
+          size="sm"
+          variant={connected ? "outline" : "default"}
+          disabled={busy || login !== null}
+          onClick={() => void startLogin()}
+        >
+          {busy && !connected ? (
+            <LoaderCircleIcon className="size-3.5 animate-spin" aria-hidden="true" />
+          ) : null}
+          {intl.formatMessage({
+            id: connected
+              ? "settings.modelProvider.openaiAccount.relogin"
+              : "settings.modelProvider.openaiAccount.login",
+          })}
+        </Button>
+        {connected ? (
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            disabled={busy}
+            onClick={() => void logout()}
+          >
+            {intl.formatMessage({ id: "settings.modelProvider.openaiAccount.logout" })}
+          </Button>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
 export function ProviderApiKeySection({
   apiKeyValue,
   apiKeyVisible,
@@ -891,7 +1169,9 @@ export function ProviderModelsSection({
   const { providerSettingsService } = useServices();
   // 登录 Provider 的成员由 workspace 同步维护；手工增删会在下次刷新时被覆盖。
   const managedAccount =
-    providerAccess?.type === "opencode-account" || providerAccess?.type === "deepseek-account";
+    providerAccess?.type === "opencode-account" ||
+    providerAccess?.type === "deepseek-account" ||
+    providerAccess?.type === "openai-account";
   const [addDialogOpen, setAddDialogOpen] = useState(false);
   const [addSaving, setAddSaving] = useState(false);
   const addSavingRef = useRef(false);

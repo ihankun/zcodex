@@ -18,6 +18,7 @@ import {
   type ProviderFamilyDomain,
   type OAuthProviderId,
   type OAuthAccountAvailability,
+  type OpenaiAccountMethod,
   isZaiOAuthProvider,
   resolveModelProviderFamilySpecByProviderId,
   resolveProviderFamilyDomainFromOAuthProvider,
@@ -324,6 +325,7 @@ export function ModelProviderSection({
   const [creatingProvider, setCreatingProvider] = useState(false);
   const [opencodeLoginOpen, setOpencodeLoginOpen] = useState(false);
   const [deepseekLoginOpen, setDeepseekLoginOpen] = useState(false);
+  const [openaiLoginMethod, setOpenaiLoginMethod] = useState<OpenaiAccountMethod | null>(null);
   // 用户在“添加供应商”里主动展开的智谱品牌入口；登录对应族后由 family domain 接管常驻。
   const [revealedPresetIds, setRevealedPresetIds] = useState<ReadonlySet<BuiltinModelProviderId>>(
     () => new Set(),
@@ -1216,6 +1218,7 @@ export function ModelProviderSection({
           onBack={() => setTemplatePickerOpen(false)}
           onConnectOpencode={() => setOpencodeLoginOpen(true)}
           onConnectDeepseek={() => setDeepseekLoginOpen(true)}
+          onConnectOpenai={(method) => setOpenaiLoginMethod(method)}
           onCreateFromTemplate={(templateId) => {
             return handleCreateProvider({ templateId });
           }}
@@ -1298,6 +1301,19 @@ export function ModelProviderSection({
       <DeepseekLoginDialog
         open={deepseekLoginOpen}
         onOpenChange={setDeepseekLoginOpen}
+        onConnected={(providerId) => {
+          setTemplatePickerOpen(false);
+          void refreshProviderPanelAfterAuthChange({ refreshReason: "auth" }).finally(() => {
+            setSelectedNodeKey(createCustomProviderNodeKey(providerId));
+          });
+        }}
+      />
+      <OpenaiLoginDialog
+        open={openaiLoginMethod !== null}
+        method={openaiLoginMethod}
+        onOpenChange={(open) => {
+          if (!open) setOpenaiLoginMethod(null);
+        }}
         onConnected={(providerId) => {
           setTemplatePickerOpen(false);
           void refreshProviderPanelAfterAuthChange({ refreshReason: "auth" }).finally(() => {
@@ -1516,6 +1532,254 @@ function OpencodeLoginDialog({
         <div className="flex justify-end">
           <Button type="button" variant="outline" size="sm" onClick={() => onOpenChange(false)}>
             {intl.formatMessage({ id: "settings.modelProvider.opencodeLogin.close" })}
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+type OpenaiDialogLogin =
+  | { readonly kind: "browser"; readonly authorizeUrl: string; readonly intervalMs: number }
+  | {
+      readonly kind: "code";
+      readonly userCode: string;
+      readonly verificationUri: string;
+      readonly intervalMs: number;
+    };
+
+function OpenaiLoginDialog({
+  open,
+  method,
+  onOpenChange,
+  onConnected,
+}: {
+  open: boolean;
+  method: OpenaiAccountMethod | null;
+  onOpenChange: (open: boolean) => void;
+  onConnected: (providerId: string) => void;
+}) {
+  const { intl, locale } = useZCodeIntl();
+  const { providerSettingsService } = useServices();
+  const platform = usePlatform();
+  const [phase, setPhase] = useState<"idle" | "starting" | "pending" | "error">("idle");
+  const [login, setLogin] = useState<OpenaiDialogLogin | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const onConnectedRef = useRef(onConnected);
+  const onOpenChangeRef = useRef(onOpenChange);
+  onConnectedRef.current = onConnected;
+  onOpenChangeRef.current = onOpenChange;
+  const providerLocale = toZhOrEnLocale(locale);
+
+  const close = () => {
+    void providerSettingsService.cancelOpenaiLogin?.();
+    onOpenChange(false);
+  };
+
+  useEffect(() => {
+    if (!open || !method) {
+      setPhase("idle");
+      setLogin(null);
+      setMessage(null);
+      return;
+    }
+    const beginLogin = providerSettingsService.beginOpenaiLogin;
+    if (!beginLogin) {
+      setPhase("error");
+      setMessage(intl.formatMessage({ id: "settings.modelProvider.openaiAccount.unsupported" }));
+      return;
+    }
+    let cancelled = false;
+    setPhase("starting");
+    setMessage(null);
+    setLogin(null);
+    void (async () => {
+      try {
+        const result = await beginLogin({ method, force: false, locale: providerLocale });
+        if (cancelled) return;
+        if (result.status === "already-connected") {
+          const status = await providerSettingsService.getOpenaiAccountStatus?.(method);
+          const providerId = result.providerId ?? status?.providerId;
+          if (providerId) {
+            onConnectedRef.current(providerId);
+            onOpenChangeRef.current(false);
+          } else {
+            setPhase("error");
+            setMessage(
+              intl.formatMessage({ id: "settings.modelProvider.openaiAccount.unsupported" }),
+            );
+          }
+          return;
+        }
+        if (result.authorizeUrl) {
+          setLogin({
+            kind: "browser",
+            authorizeUrl: result.authorizeUrl,
+            intervalMs: result.intervalMs ?? 1_000,
+          });
+          setPhase("pending");
+          platform.openExternal(result.authorizeUrl);
+          return;
+        }
+        if (result.userCode && result.verificationUri) {
+          setLogin({
+            kind: "code",
+            userCode: result.userCode,
+            verificationUri: result.verificationUri,
+            intervalMs: result.intervalMs ?? 8_000,
+          });
+          setPhase("pending");
+          platform.openExternal(result.verificationUri);
+          return;
+        }
+        setPhase("error");
+        setMessage(
+          intl.formatMessage({ id: "settings.modelProvider.openaiLogin.invalidResponse" }),
+        );
+      } catch (error) {
+        if (cancelled) return;
+        logger.error("[ModelProviderSection] 启动 OpenAI 登录失败", error);
+        setPhase("error");
+        setMessage(
+          intl.formatMessage(
+            { id: "settings.modelProvider.openaiLogin.error" },
+            { error: error instanceof Error ? error.message : String(error) },
+          ),
+        );
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [open, method, providerSettingsService, platform, intl, providerLocale]);
+
+  useEffect(() => {
+    if (!open || phase !== "pending" || !login) return;
+    const pollLogin = providerSettingsService.pollOpenaiLogin;
+    if (!pollLogin) return;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let intervalMs = login.intervalMs;
+    const poll = async () => {
+      try {
+        const result = await pollLogin();
+        if (cancelled) return;
+        if (result.status === "pending") {
+          intervalMs = result.intervalMs ?? intervalMs;
+          timer = setTimeout(poll, intervalMs);
+          return;
+        }
+        if (result.status === "success") {
+          onConnectedRef.current(result.providerId);
+          onOpenChangeRef.current(false);
+          return;
+        }
+        setPhase("error");
+        setMessage(
+          result.status === "expired"
+            ? intl.formatMessage({ id: "settings.modelProvider.openaiLogin.expired" })
+            : result.status === "denied"
+              ? intl.formatMessage({ id: "settings.modelProvider.openaiLogin.denied" })
+              : result.status === "cancelled"
+                ? intl.formatMessage({ id: "settings.modelProvider.openaiLogin.cancelled" })
+                : (result.message ??
+                  intl.formatMessage({
+                    id: "settings.modelProvider.openaiLogin.genericError",
+                  })),
+        );
+      } catch (error) {
+        if (cancelled) return;
+        logger.error("[ModelProviderSection] OpenAI 登录轮询失败", error);
+        setPhase("error");
+        setMessage(
+          intl.formatMessage(
+            { id: "settings.modelProvider.openaiLogin.error" },
+            { error: error instanceof Error ? error.message : String(error) },
+          ),
+        );
+      }
+    };
+    timer = setTimeout(poll, intervalMs);
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, [open, phase, login, providerSettingsService, intl]);
+
+  const copyLink = async () => {
+    if (!login) return;
+    const link = login.kind === "browser" ? login.authorizeUrl : login.verificationUri;
+    try {
+      await navigator.clipboard.writeText(link);
+    } catch (error) {
+      logger.warn("[ModelProviderSection] 复制 OpenAI 授权链接失败", error);
+    }
+  };
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (next) onOpenChange(next);
+        else close();
+      }}
+    >
+      <DialogContent className="max-w-md">
+        <DialogTitle>
+          {intl.formatMessage({ id: "settings.modelProvider.openaiLogin.title" })}
+        </DialogTitle>
+        <DialogDescription>
+          {intl.formatMessage({ id: "settings.modelProvider.openaiLogin.description" })}
+        </DialogDescription>
+        {phase === "starting" ? (
+          <div className="flex items-center gap-2 text-ui-base text-foreground-subtle">
+            <LoaderCircleIcon className="size-4 animate-spin" aria-hidden="true" />
+            {intl.formatMessage({ id: "settings.modelProvider.openaiLogin.starting" })}
+          </div>
+        ) : null}
+        {phase === "pending" && login ? (
+          <div className="space-y-3">
+            {login.kind === "code" ? (
+              <div>
+                <p className="mb-1 text-ui-base text-foreground-subtle">
+                  {intl.formatMessage({ id: "settings.modelProvider.openaiLogin.codeLabel" })}
+                </p>
+                <p className="rounded-lg border border-border bg-surface-muted px-3 py-2 text-center font-mono text-2xl tracking-widest">
+                  {login.userCode}
+                </p>
+              </div>
+            ) : null}
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                size="sm"
+                onClick={() =>
+                  platform.openExternal(
+                    login.kind === "browser" ? login.authorizeUrl : login.verificationUri,
+                  )
+                }
+              >
+                <ExternalLinkIcon className="size-3.5" aria-hidden="true" />
+                {intl.formatMessage({ id: "settings.modelProvider.openaiLogin.openBrowser" })}
+              </Button>
+              <Button type="button" size="sm" variant="outline" onClick={() => void copyLink()}>
+                <CopyIcon className="size-3.5" aria-hidden="true" />
+                {intl.formatMessage({ id: "settings.modelProvider.openaiLogin.copyLink" })}
+              </Button>
+            </div>
+            <p className="text-ui-sm text-foreground-subtle">
+              {intl.formatMessage({ id: "settings.modelProvider.openaiLogin.waiting" })}
+            </p>
+          </div>
+        ) : null}
+        {phase === "error" && message ? (
+          <p role="alert" className="text-ui-base text-destructive">
+            {message}
+          </p>
+        ) : null}
+        <div className="flex justify-end">
+          <Button type="button" variant="outline" size="sm" onClick={close}>
+            {intl.formatMessage({ id: "settings.modelProvider.openaiLogin.close" })}
           </Button>
         </div>
       </DialogContent>

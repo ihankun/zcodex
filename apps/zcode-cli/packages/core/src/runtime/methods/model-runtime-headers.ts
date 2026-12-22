@@ -1,7 +1,7 @@
 import type { RequestVerificationReason } from "@zcode/shared";
 import { traceContextToLogContext } from "../deps.js";
 import type { ModelRequestAuth } from "@zcode/contracts";
-import type { ZCodeProviderAccountAccess } from "@zcode/shared";
+import type { OpenaiAccountMethod, ZCodeProviderAccountAccess } from "@zcode/shared";
 import type { Model, TraceContext } from "../deps.js";
 import type { AgentRuntimeInternal } from "../internal.js";
 
@@ -17,6 +17,7 @@ export function createRefreshRuntimeHeadersBeforeModelAttempt(
       accountAccess?: ZCodeProviderAccountAccess;
       opencodeAccount?: true;
       deepseekAccount?: true;
+      openaiAccount?: { readonly method: OpenaiAccountMethod };
       expectedAccountScope?: string;
       rejectedProjectTokenFingerprint?: string;
       attempt: number;
@@ -50,6 +51,7 @@ export function createRefreshRuntimeHeadersBeforeModelAttempt(
       accountAccess: attemptInput.accountAccess,
       opencodeAccount: attemptInput.opencodeAccount,
       deepseekAccount: attemptInput.deepseekAccount,
+      openaiAccount: attemptInput.openaiAccount,
       expectedAccountScope: attemptInput.expectedAccountScope,
       rejectedProjectTokenFingerprint: attemptInput.rejectedProjectTokenFingerprint,
       abortSignal: attemptInput.abortSignal ?? input.abortSignal,

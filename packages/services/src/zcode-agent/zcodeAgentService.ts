@@ -5,7 +5,11 @@ import {
   v4SessionDeletionResultSchema,
   type V4SessionDeletionPreviewBatchItem,
 } from "@zcode/shared/zcode-protocol-v4";
-import { sessionLifecycleSnapshotSchema, type SessionLifecycleSnapshot } from "@zcode/shared";
+import {
+  sessionLifecycleSnapshotSchema,
+  type OpenaiAccountMethod,
+  type SessionLifecycleSnapshot,
+} from "@zcode/shared";
 import { credentialCipherRequestSchema } from "@zcode/shared";
 import {
   executeCredentialCipherRequest,
@@ -1164,6 +1168,11 @@ interface CreateZCodeAgentServiceBaseOptions extends Omit<
   resolveDeepseekAccountRequestAuth?: (
     providerId: string,
   ) => Promise<AccountRequestAuthMaterial | undefined>;
+  /** OpenAI ChatGPT / Codex 账户登录 Provider 的请求期凭据解析。 */
+  resolveOpenaiAccountRequestAuth?: (
+    providerId: string,
+    input: { readonly method: OpenaiAccountMethod; readonly sessionId: string },
+  ) => Promise<AccountRequestAuthMaterial | undefined>;
   /** Desktop Host 请求 Main 登记 Agent 已授权的精确本地视频路径。 */
   authorizeLocalMediaPreviewPath?: (path: string) => Promise<string>;
   modelSelectionReadinessSource?: ModelSelectionReadinessSource;
@@ -1748,6 +1757,7 @@ export function createZCodeAgentService(
   const accountRequestAuthService = options?.accountRequestAuthService;
   const resolveOpencodeAccountRequestAuth = options?.resolveOpencodeAccountRequestAuth;
   const resolveDeepseekAccountRequestAuth = options?.resolveDeepseekAccountRequestAuth;
+  const resolveOpenaiAccountRequestAuth = options?.resolveOpenaiAccountRequestAuth;
   const accountProviderConfigSource = options?.accountProviderConfigSource;
   const modelSelectionReadinessSource = options?.modelSelectionReadinessSource;
   const sessionRuntimePreferencesAuthority = options?.sessionRuntimePreferencesAuthority ?? "local";
@@ -1820,6 +1830,15 @@ export function createZCodeAgentService(
         throw new Error("DeepSeek account request auth resolver is unavailable");
       }
       return resolveDeepseekAccountRequestAuth(request.providerId);
+    }
+    if (request.openaiAccount) {
+      if (!resolveOpenaiAccountRequestAuth) {
+        throw new Error("OpenAI account request auth resolver is unavailable");
+      }
+      return resolveOpenaiAccountRequestAuth(request.providerId, {
+        method: request.openaiAccount.method,
+        sessionId: request.sessionId,
+      });
     }
     if (!request.accountAccess || !accountRequestAuthService) {
       return undefined;
@@ -1929,6 +1948,7 @@ export function createZCodeAgentService(
       if (
         pending.request.opencodeAccount ||
         pending.request.deepseekAccount ||
+        pending.request.openaiAccount ||
         (accountRequestAuthService &&
           access &&
           !requiresRequestVerification(access, pending.request.requestVerificationConfig))

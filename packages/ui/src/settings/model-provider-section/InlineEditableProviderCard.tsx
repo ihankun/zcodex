@@ -24,6 +24,7 @@ import {
   ProviderConnectionSection,
   ProviderModelsSection,
   ProviderDeepseekAccountSection,
+  ProviderOpenaiAccountSection,
   ProviderOpencodeAccountSection,
 } from "./ProviderCardSections.js";
 import { resolveModelProviderDisplayName } from "./constants.js";
@@ -751,6 +752,7 @@ export function InlineEditableProviderCard({
   const isAccountProvider = provider.config.access?.type === "zhipu-account";
   const isOpencodeAccountProvider = provider.config.access?.type === "opencode-account";
   const isDeepseekAccountProvider = provider.config.access?.type === "deepseek-account";
+  const isOpenaiAccountProvider = provider.config.access?.type === "openai-account";
   const isApiKeyProvider = isApiKeyAccess(provider.config.access);
   const effectiveHeaderVisible = headerVisible && statusSection === undefined;
 
@@ -812,7 +814,10 @@ export function InlineEditableProviderCard({
       {statusSection}
 
       <div className="space-y-3">
-        {isAccountProvider || isOpencodeAccountProvider || isDeepseekAccountProvider ? null : (
+        {isAccountProvider ||
+        isOpencodeAccountProvider ||
+        isDeepseekAccountProvider ||
+        isOpenaiAccountProvider ? null : (
           <ProviderConnectionSection
             provider={provider}
             readOnly={readOnlyEndpoints}
@@ -831,6 +836,11 @@ export function InlineEditableProviderCard({
           <ProviderOpencodeAccountSection providerId={provider.providerId} />
         ) : provider.config.access?.type === "deepseek-account" ? (
           <ProviderDeepseekAccountSection providerId={provider.providerId} />
+        ) : provider.config.access?.type === "openai-account" && provider.config.access.method ? (
+          <ProviderOpenaiAccountSection
+            providerId={provider.providerId}
+            method={provider.config.access.method}
+          />
         ) : isApiKeyProvider ? (
           <ProviderApiKeySection
             apiKeyValue={apiKeyValue}
