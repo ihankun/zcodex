@@ -91,6 +91,8 @@ export interface ModelInvocationContext {
     openaiAccount?: { readonly method: OpenaiAccountMethod };
     /** Anthropic Claude 账户浏览器 OAuth 登录 Provider 的请求期凭据。 */
     anthropicAccount?: true;
+    /** GitHub Copilot 设备码登录 Provider 的请求期凭据。 */
+    githubCopilotAccount?: true;
     expectedAccountScope?: string;
     rejectedProjectTokenFingerprint?: string;
     attempt: number;

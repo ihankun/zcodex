@@ -328,6 +328,7 @@ export function ModelProviderSection({
   const [deepseekLoginOpen, setDeepseekLoginOpen] = useState(false);
   const [openaiLoginMethod, setOpenaiLoginMethod] = useState<OpenaiAccountMethod | null>(null);
   const [anthropicLoginOpen, setAnthropicLoginOpen] = useState(false);
+  const [githubCopilotLoginOpen, setGithubCopilotLoginOpen] = useState(false);
   // 用户在“添加供应商”里主动展开的智谱品牌入口；登录对应族后由 family domain 接管常驻。
   const [revealedPresetIds, setRevealedPresetIds] = useState<ReadonlySet<BuiltinModelProviderId>>(
     () => new Set(),
@@ -1222,6 +1223,7 @@ export function ModelProviderSection({
           onConnectDeepseek={() => setDeepseekLoginOpen(true)}
           onConnectOpenai={(method) => setOpenaiLoginMethod(method)}
           onConnectAnthropic={() => setAnthropicLoginOpen(true)}
+          onConnectGithubCopilot={() => setGithubCopilotLoginOpen(true)}
           onCreateFromTemplate={(templateId) => {
             return handleCreateProvider({ templateId });
           }}
@@ -1327,6 +1329,16 @@ export function ModelProviderSection({
       <AnthropicLoginDialog
         open={anthropicLoginOpen}
         onOpenChange={setAnthropicLoginOpen}
+        onConnected={(providerId) => {
+          setTemplatePickerOpen(false);
+          void refreshProviderPanelAfterAuthChange({ refreshReason: "auth" }).finally(() => {
+            setSelectedNodeKey(createCustomProviderNodeKey(providerId));
+          });
+        }}
+      />
+      <GithubCopilotLoginDialog
+        open={githubCopilotLoginOpen}
+        onOpenChange={setGithubCopilotLoginOpen}
         onConnected={(providerId) => {
           setTemplatePickerOpen(false);
           void refreshProviderPanelAfterAuthChange({ refreshReason: "auth" }).finally(() => {
@@ -1748,6 +1760,244 @@ function AnthropicLoginDialog({
         <div className="flex justify-end">
           <Button type="button" variant="outline" size="sm" onClick={close}>
             {intl.formatMessage({ id: "settings.modelProvider.anthropicLogin.close" })}
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function GithubCopilotLoginDialog({
+  open,
+  onOpenChange,
+  onConnected,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onConnected: (providerId: string) => void;
+}) {
+  const { intl, locale } = useZCodeIntl();
+  const { providerSettingsService } = useServices();
+  const platform = usePlatform();
+  const [phase, setPhase] = useState<OpencodeLoginPhase>("idle");
+  const [login, setLogin] = useState<{
+    userCode: string;
+    verificationUri: string;
+    intervalMs: number;
+  } | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const onConnectedRef = useRef(onConnected);
+  const onOpenChangeRef = useRef(onOpenChange);
+  onConnectedRef.current = onConnected;
+  onOpenChangeRef.current = onOpenChange;
+  const providerLocale = toZhOrEnLocale(locale);
+
+  const close = () => {
+    void providerSettingsService.cancelGithubCopilotLogin?.();
+    onOpenChange(false);
+  };
+
+  useEffect(() => {
+    if (!open) {
+      setPhase("idle");
+      setLogin(null);
+      setMessage(null);
+      return;
+    }
+    const beginLogin = providerSettingsService.beginGithubCopilotLogin;
+    if (!beginLogin) {
+      setPhase("error");
+      setMessage(
+        intl.formatMessage({ id: "settings.modelProvider.githubCopilotAccount.unsupported" }),
+      );
+      return;
+    }
+    let cancelled = false;
+    setPhase("starting");
+    setLogin(null);
+    setMessage(null);
+    void (async () => {
+      try {
+        const result = await beginLogin({ force: false, locale: providerLocale });
+        if (cancelled) return;
+        if (result.status === "already-connected") {
+          const status = await providerSettingsService.getGithubCopilotAccountStatus?.();
+          const providerId = result.providerId ?? status?.providerId;
+          if (providerId) {
+            onConnectedRef.current(providerId);
+            onOpenChangeRef.current(false);
+          } else {
+            setPhase("error");
+            setMessage(
+              intl.formatMessage({ id: "settings.modelProvider.githubCopilotAccount.unsupported" }),
+            );
+          }
+          return;
+        }
+        if (!result.userCode || !result.verificationUri || !result.intervalMs) {
+          setPhase("error");
+          setMessage(
+            intl.formatMessage({
+              id: "settings.modelProvider.githubCopilotLogin.invalidResponse",
+            }),
+          );
+          return;
+        }
+        setLogin({
+          userCode: result.userCode,
+          verificationUri: result.verificationUri,
+          intervalMs: result.intervalMs,
+        });
+        setPhase("pending");
+        platform.openExternal(result.verificationUri);
+      } catch (error) {
+        if (cancelled) return;
+        logger.error("[ModelProviderSection] 启动 GitHub Copilot 登录失败", error);
+        setPhase("error");
+        setMessage(
+          intl.formatMessage(
+            { id: "settings.modelProvider.githubCopilotLogin.error" },
+            { error: error instanceof Error ? error.message : String(error) },
+          ),
+        );
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [open, providerSettingsService, platform, intl, providerLocale]);
+
+  useEffect(() => {
+    if (!open || phase !== "pending" || !login) return;
+    const pollLogin = providerSettingsService.pollGithubCopilotLogin;
+    if (!pollLogin) return;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const poll = async () => {
+      try {
+        const result = await pollLogin();
+        if (cancelled) return;
+        if (result.status === "success") {
+          onConnectedRef.current(result.providerId);
+          onOpenChangeRef.current(false);
+          return;
+        }
+        if (result.status === "pending") {
+          timer = setTimeout(poll, result.intervalMs);
+          return;
+        }
+        setPhase("error");
+        setMessage(
+          result.status === "not-entitled"
+            ? (result.message ??
+                intl.formatMessage({
+                  id: "settings.modelProvider.githubCopilotLogin.notEntitled",
+                }))
+            : result.status === "expired"
+              ? intl.formatMessage({ id: "settings.modelProvider.githubCopilotLogin.expired" })
+              : result.status === "access_denied"
+                ? intl.formatMessage({ id: "settings.modelProvider.githubCopilotLogin.denied" })
+                : result.status === "cancelled"
+                  ? intl.formatMessage({
+                      id: "settings.modelProvider.githubCopilotLogin.cancelled",
+                    })
+                  : (result.message ??
+                    intl.formatMessage({
+                      id: "settings.modelProvider.githubCopilotLogin.genericError",
+                    })),
+        );
+      } catch (error) {
+        if (cancelled) return;
+        logger.error("[ModelProviderSection] GitHub Copilot 登录轮询失败", error);
+        setPhase("error");
+        setMessage(
+          intl.formatMessage(
+            { id: "settings.modelProvider.githubCopilotLogin.error" },
+            { error: error instanceof Error ? error.message : String(error) },
+          ),
+        );
+      }
+    };
+    timer = setTimeout(poll, login.intervalMs);
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, [open, phase, login, providerSettingsService, intl]);
+
+  const copyCode = async () => {
+    if (!login) return;
+    try {
+      await navigator.clipboard.writeText(login.userCode);
+    } catch (error) {
+      logger.warn("[ModelProviderSection] 复制 GitHub Copilot 设备码失败", error);
+    }
+  };
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (next) onOpenChange(next);
+        else close();
+      }}
+    >
+      <DialogContent className="max-w-md">
+        <DialogTitle>
+          {intl.formatMessage({ id: "settings.modelProvider.githubCopilotLogin.title" })}
+        </DialogTitle>
+        <DialogDescription>
+          {intl.formatMessage({ id: "settings.modelProvider.githubCopilotLogin.description" })}
+        </DialogDescription>
+        {phase === "starting" ? (
+          <div className="flex items-center gap-2 text-ui-base text-foreground-subtle">
+            <LoaderCircleIcon className="size-4 animate-spin" aria-hidden="true" />
+            {intl.formatMessage({ id: "settings.modelProvider.githubCopilotLogin.starting" })}
+          </div>
+        ) : null}
+        {phase === "pending" && login ? (
+          <div className="space-y-4">
+            <div>
+              <p className="mb-1 text-ui-base text-foreground-subtle">
+                {intl.formatMessage({
+                  id: "settings.modelProvider.githubCopilotLogin.codeLabel",
+                })}
+              </p>
+              <p className="rounded-lg border border-border bg-surface-muted px-3 py-2 text-center font-mono text-2xl tracking-widest">
+                {login.userCode}
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => platform.openExternal(login.verificationUri)}
+              >
+                <ExternalLinkIcon className="size-3.5" aria-hidden="true" />
+                {intl.formatMessage({
+                  id: "settings.modelProvider.githubCopilotLogin.openBrowser",
+                })}
+              </Button>
+              <Button type="button" size="sm" variant="outline" onClick={() => void copyCode()}>
+                <CopyIcon className="size-3.5" aria-hidden="true" />
+                {intl.formatMessage({
+                  id: "settings.modelProvider.githubCopilotLogin.copyCode",
+                })}
+              </Button>
+            </div>
+            <p className="text-ui-sm text-foreground-subtle">
+              {intl.formatMessage({ id: "settings.modelProvider.githubCopilotLogin.waiting" })}
+            </p>
+          </div>
+        ) : null}
+        {phase === "error" && message ? (
+          <p role="alert" className="text-ui-base text-destructive">
+            {message}
+          </p>
+        ) : null}
+        <div className="flex justify-end">
+          <Button type="button" variant="outline" size="sm" onClick={close}>
+            {intl.formatMessage({ id: "settings.modelProvider.githubCopilotLogin.close" })}
           </Button>
         </div>
       </DialogContent>

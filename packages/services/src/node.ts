@@ -315,6 +315,16 @@ export type {
   AnthropicLoginBeginResult,
   AnthropicLoginSubmitResult,
 } from "./model-provider/anthropicAccountService.js";
+export { createGithubCopilotAccountService } from "./model-provider/githubCopilotAccountService.js";
+export type {
+  GithubCopilotAccountService,
+  GithubCopilotAccountStatus,
+  GithubCopilotCredential,
+  GithubCopilotLoginBegin,
+  GithubCopilotLoginBeginResult,
+  GithubCopilotLoginPollResult,
+  GithubCopilotModel,
+} from "./model-provider/githubCopilotAccountService.js";
 export type {
   OpencodeAccountService,
   OpencodeAccountStatus,
@@ -568,6 +578,7 @@ import { createOpencodeAccountService } from "./model-provider/opencodeAccountSe
 import { createDeepseekAccountService } from "./model-provider/deepseekAccountService.js";
 import { createOpenaiAccountService } from "./model-provider/openaiAccountService.js";
 import { createAnthropicAccountService } from "./model-provider/anthropicAccountService.js";
+import { createGithubCopilotAccountService } from "./model-provider/githubCopilotAccountService.js";
 import { AccountProviderApiKeyResolver } from "./model-provider/accountProviderApiKeyResolver.js";
 import { createProviderConfigRuntime } from "./model-provider/providerConfigRuntime.js";
 import { fetchZCodeBuiltinRemoteRelease } from "./model-provider/zcodeBuiltinRemoteConfig.js";
@@ -1767,6 +1778,10 @@ export function createLocalServices(options: {
     credentialService,
     appVersion: ZCODE_VERSION,
   });
+  const githubCopilotAccountService = createGithubCopilotAccountService({
+    credentialService,
+    appVersion: ZCODE_VERSION,
+  });
   const accountProviderConfigSource = createAccountProviderConfigSource({
     loadSessionRevision: async () =>
       (await oauthCredentialRepo.loadSessionSnapshot())[OAUTH_SESSION_REVISION_KEY] ?? null,
@@ -1793,6 +1808,7 @@ export function createLocalServices(options: {
     deepseekAccount: deepseekAccountService,
     openaiAccount: openaiAccountService,
     anthropicAccount: anthropicAccountService,
+    githubCopilotAccount: githubCopilotAccountService,
   });
   const accountProviderRuntimeLog = createServiceLogger("account-provider-runtime");
   const modelSelectionConfiguredDefaultSource = new NodeModelSelectionConfigRepository({
@@ -1844,6 +1860,7 @@ export function createLocalServices(options: {
     deepseekAccount: deepseekAccountService,
     openaiAccount: openaiAccountService,
     anthropicAccount: anthropicAccountService,
+    githubCopilotAccount: githubCopilotAccountService,
     modelSelectionConfiguredDefaultSource,
     disposeModelSelectionConfiguredDefaultSource: () =>
       modelSelectionConfiguredDefaultSource.dispose(),
@@ -1863,6 +1880,7 @@ export function createLocalServices(options: {
       deepseekAccountService.dispose();
       openaiAccountService.dispose();
       anthropicAccountService.dispose();
+      githubCopilotAccountService.dispose();
     },
   });
   handleOAuthProviderLogout = createOAuthProviderLogoutHandler({
@@ -2540,6 +2558,7 @@ export function createLocalServices(options: {
         sessionId: input.sessionId,
       }),
     resolveAnthropicAccountRequestAuth: () => anthropicAccountService.resolveRequestAuth(),
+    resolveGithubCopilotAccountRequestAuth: () => githubCopilotAccountService.resolveRequestAuth(),
     readRequestVerificationConfig: () =>
       codingPlanSubscriptionService.getRequestVerificationConfig(),
     ...(modelSelectionReadinessSource ? { modelSelectionReadinessSource } : {}),

@@ -224,7 +224,8 @@ export class AiSdkModelAdapter {
             providerConfig.access.type === "opencode-account" ||
             providerConfig.access.type === "deepseek-account" ||
             providerConfig.access.type === "openai-account" ||
-            providerConfig.access.type === "anthropic-account"
+            providerConfig.access.type === "anthropic-account" ||
+            providerConfig.access.type === "github-copilot-account"
           ? (contextRefreshRuntimeHeadersBeforeAttempt ??
             (async () => {
               throw new ModelProtocolError(
@@ -273,6 +274,9 @@ export class AiSdkModelAdapter {
                     : {}),
                   ...(providerConfig.access.type === "anthropic-account"
                     ? { anthropicAccount: true as const }
+                    : {}),
+                  ...(providerConfig.access.type === "github-copilot-account"
+                    ? { githubCopilotAccount: true as const }
                     : {}),
                 }),
             }

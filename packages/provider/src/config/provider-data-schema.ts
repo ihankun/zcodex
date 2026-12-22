@@ -127,6 +127,23 @@ export const anthropicAccountAccessDataSchema = z
   })
   .strict();
 
+/**
+ * GitHub Copilot 设备码登录的 Provider。
+ * 与其它 Account 类型一样，entitled 只由 Account Overlay 写入运行时快照。
+ */
+export const completeGithubCopilotAccountAccessDataSchema = z
+  .object({
+    type: z.literal("github-copilot-account"),
+    entitled: z.boolean(),
+  })
+  .strict();
+export const githubCopilotAccountAccessDataSchema = z
+  .object({
+    ...sparseShape(completeGithubCopilotAccountAccessDataSchema.shape),
+    type: completeGithubCopilotAccountAccessDataSchema.shape.type,
+  })
+  .strict();
+
 export const providerAccessDataSchema = z.discriminatedUnion("type", [
   apiKeyAccessDataSchema,
   zhipuAccountAccessDataSchema,
@@ -134,6 +151,7 @@ export const providerAccessDataSchema = z.discriminatedUnion("type", [
   deepseekAccountAccessDataSchema,
   openaiAccountAccessDataSchema,
   anthropicAccountAccessDataSchema,
+  githubCopilotAccountAccessDataSchema,
 ]);
 export const completeProviderAccessDataSchema = z.discriminatedUnion("type", [
   completeApiKeyAccessDataSchema,
@@ -142,6 +160,7 @@ export const completeProviderAccessDataSchema = z.discriminatedUnion("type", [
   completeDeepseekAccountAccessDataSchema,
   completeOpenaiAccountAccessDataSchema,
   completeAnthropicAccountAccessDataSchema,
+  completeGithubCopilotAccountAccessDataSchema,
 ]);
 
 export const completeProviderApiDataSchema = z

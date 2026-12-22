@@ -2770,3 +2770,8 @@ exceptions:
     paths:
       - packages/services/src/model-provider/anthropicAccountService.ts
     reason: Anthropic Claude 浏览器 OAuth 授权码交换与 refresh token 轮换需要独立 Host 服务边界（docs/specs/anthropic-account-oauth-provider.md）；并入 accountProviderConnectionResolver 会把 OAuth 流程与套餐解析混在一起。该文件只复用 services 现有凭据、路径与 logger 入口，不新增依赖方向；接管整个 services 未受管模块不在本次范围内。
+  - id: github-copilot-account-service-unmanaged-new-file
+    rule: unmanaged-new-file
+    paths:
+      - packages/services/src/model-provider/githubCopilotAccountService.ts
+    reason: GitHub Copilot GitHub 设备码登录、Copilot 权益查询与模型发现需要独立 Host 服务边界（docs/specs/github-copilot-account-provider.md）；并入 accountProviderConnectionResolver 会把 OAuth 与模型目录解析混在一起。该文件只复用 services 现有凭据与 logger 入口，不新增依赖方向；接管整个 services 未受管模块不在本次范围内。

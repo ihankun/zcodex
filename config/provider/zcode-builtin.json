@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "revision": 58,
+  "revision": 59,
   "config": {
     "providerConfigRules": {
       "templateRules": [
@@ -872,6 +872,27 @@
             "logo": {
               "type": "builtin",
               "key": "anthropic"
+            }
+          }
+        },
+        {
+          "templateId": "github-copilot-account",
+          "templateNameMap": {
+            "zh-CN": "GitHub Copilot",
+            "en-US": "GitHub Copilot"
+          },
+          "config": {
+            "access": {
+              "type": "github-copilot-account"
+            },
+            "api": {
+              "type": "openai-chat-completions",
+              "baseUrl": "https://api.githubcopilot.com"
+            },
+            "builtinModelIds": [],
+            "logo": {
+              "type": "builtin",
+              "key": "github-copilot"
             }
           }
         },

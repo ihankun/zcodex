@@ -23,6 +23,7 @@ import {
   testId,
 } from "@zcode/shared/test-ids";
 import {
+  CopyIcon,
   InfoIcon,
   LoaderCircleIcon,
   LockKeyholeIcon,
@@ -1066,6 +1067,305 @@ export function ProviderOpenaiAccountSection({
   );
 }
 
+/** GitHub Copilot 账户区块：设备码登录由 Host 完成权益检查与模型同步。 */
+export function ProviderGithubCopilotAccountSection({ providerId }: { providerId: string }) {
+  const { intl, locale } = useZCodeIntl();
+  const { providerSettingsService } = useServices();
+  const platform = usePlatform();
+  const [status, setStatus] = useState<{
+    connected: boolean;
+    availability: "available" | "unavailable";
+    unavailableReason?: string;
+    login?: string;
+    modelCount: number;
+  } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [login, setLogin] = useState<{
+    userCode: string;
+    verificationUri: string;
+    intervalMs: number;
+  } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const providerLocale = locale.toLowerCase().startsWith("zh") ? "zh-CN" : "en-US";
+
+  const refreshStatus = useCallback(async () => {
+    const read = providerSettingsService.getGithubCopilotAccountStatus;
+    if (!read) return;
+    try {
+      setStatus(await read());
+    } catch (readError) {
+      logger.warn("[ProviderCardSections] 读取 GitHub Copilot 账户状态失败", readError);
+    }
+  }, [providerSettingsService]);
+
+  useEffect(() => {
+    void refreshStatus();
+  }, [refreshStatus, providerId]);
+
+  useEffect(() => {
+    const subscription = providerSettingsService.onDidChange(() => {
+      void refreshStatus();
+    });
+    return () => subscription.dispose();
+  }, [providerSettingsService, refreshStatus]);
+
+  useEffect(() => {
+    if (!login) return;
+    const pollLogin = providerSettingsService.pollGithubCopilotLogin;
+    if (!pollLogin) return;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const poll = async () => {
+      try {
+        const result = await pollLogin();
+        if (cancelled) return;
+        if (result.status === "pending") {
+          timer = setTimeout(poll, result.intervalMs);
+          return;
+        }
+        setLogin(null);
+        if (result.status === "success") {
+          await refreshStatus();
+          return;
+        }
+        setError(
+          result.status === "not-entitled"
+            ? (result.message ??
+                intl.formatMessage({
+                  id: "settings.modelProvider.githubCopilotLogin.notEntitled",
+                }))
+            : result.status === "expired"
+              ? intl.formatMessage({ id: "settings.modelProvider.githubCopilotLogin.expired" })
+              : result.status === "access_denied"
+                ? intl.formatMessage({ id: "settings.modelProvider.githubCopilotLogin.denied" })
+                : result.status === "cancelled"
+                  ? intl.formatMessage({
+                      id: "settings.modelProvider.githubCopilotLogin.cancelled",
+                    })
+                  : (result.message ??
+                    intl.formatMessage({
+                      id: "settings.modelProvider.githubCopilotLogin.genericError",
+                    })),
+        );
+      } catch (pollError) {
+        if (cancelled) return;
+        logger.error("[ProviderCardSections] GitHub Copilot 登录轮询失败", pollError);
+        setLogin(null);
+        setError(
+          intl.formatMessage(
+            { id: "settings.modelProvider.githubCopilotLogin.error" },
+            { error: pollError instanceof Error ? pollError.message : String(pollError) },
+          ),
+        );
+      }
+    };
+    timer = setTimeout(poll, login.intervalMs);
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, [login, providerSettingsService, refreshStatus, intl]);
+
+  const startLogin = async () => {
+    const beginLogin = providerSettingsService.beginGithubCopilotLogin;
+    if (!beginLogin) {
+      setError(
+        intl.formatMessage({ id: "settings.modelProvider.githubCopilotAccount.unsupported" }),
+      );
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await beginLogin({ force: true, locale: providerLocale });
+      if (result.status === "already-connected") {
+        await refreshStatus();
+        return;
+      }
+      if (!result.userCode || !result.verificationUri || !result.intervalMs) {
+        setError(
+          intl.formatMessage({
+            id: "settings.modelProvider.githubCopilotLogin.invalidResponse",
+          }),
+        );
+        return;
+      }
+      setLogin({
+        userCode: result.userCode,
+        verificationUri: result.verificationUri,
+        intervalMs: result.intervalMs,
+      });
+      platform.openExternal(result.verificationUri);
+    } catch (loginError) {
+      logger.error("[ProviderCardSections] 启动 GitHub Copilot 登录失败", loginError);
+      setError(
+        intl.formatMessage(
+          { id: "settings.modelProvider.githubCopilotLogin.error" },
+          { error: loginError instanceof Error ? loginError.message : String(loginError) },
+        ),
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const copyCode = async () => {
+    if (!login) return;
+    try {
+      await navigator.clipboard.writeText(login.userCode);
+    } catch (copyError) {
+      logger.warn("[ProviderCardSections] 复制 GitHub Copilot 设备码失败", copyError);
+    }
+  };
+
+  const cancelLogin = async () => {
+    setLogin(null);
+    await providerSettingsService.cancelGithubCopilotLogin?.();
+  };
+
+  const refreshModels = async () => {
+    const refresh = providerSettingsService.refreshGithubCopilotModels;
+    if (!refresh) return;
+    setBusy(true);
+    setError(null);
+    try {
+      setStatus(await refresh(providerId));
+    } catch (refreshError) {
+      logger.error("[ProviderCardSections] 刷新 GitHub Copilot 模型失败", refreshError);
+      setError(
+        intl.formatMessage(
+          { id: "settings.modelProvider.githubCopilotAccount.refreshFailed" },
+          { error: refreshError instanceof Error ? refreshError.message : String(refreshError) },
+        ),
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const logout = async () => {
+    const signOut = providerSettingsService.logoutGithubCopilotAccount;
+    if (!signOut) return;
+    setBusy(true);
+    setError(null);
+    try {
+      setStatus(await signOut());
+    } catch (logoutError) {
+      logger.error("[ProviderCardSections] 退出 GitHub Copilot 登录失败", logoutError);
+      setError(
+        intl.formatMessage(
+          { id: "settings.modelProvider.githubCopilotAccount.logoutFailed" },
+          { error: logoutError instanceof Error ? logoutError.message : String(logoutError) },
+        ),
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const connected = status?.connected === true;
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <label className="shrink-0 whitespace-nowrap text-ui-base text-foreground-subtle">
+          {intl.formatMessage({ id: "settings.modelProvider.githubCopilotAccount.title" })}
+        </label>
+        <span className="flex min-w-0 items-center gap-1.5 text-ui-sm" title={status?.login}>
+          <span
+            className={`size-1.5 shrink-0 rounded-full ${connected ? "bg-success" : "bg-foreground-subtlest"}`}
+            aria-hidden="true"
+          />
+          <span className="truncate">
+            {connected
+              ? intl.formatMessage(
+                  { id: "settings.modelProvider.githubCopilotAccount.connected" },
+                  { count: String(status?.modelCount ?? 0) },
+                )
+              : intl.formatMessage({
+                  id: "settings.modelProvider.githubCopilotAccount.disconnected",
+                })}
+          </span>
+        </span>
+      </div>
+      {login ? (
+        <div className="space-y-2 rounded-lg border border-border bg-surface-muted px-3 py-2">
+          <p className="text-ui-sm text-foreground-subtle">
+            {intl.formatMessage({ id: "settings.modelProvider.githubCopilotLogin.codeLabel" })}
+          </p>
+          <p className="text-center font-mono text-xl tracking-widest">{login.userCode}</p>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => platform.openExternal(login.verificationUri)}
+            >
+              {intl.formatMessage({ id: "settings.modelProvider.githubCopilotLogin.openBrowser" })}
+            </Button>
+            <Button type="button" size="sm" variant="outline" onClick={() => void copyCode()}>
+              <CopyIcon className="size-3.5" aria-hidden="true" />
+              {intl.formatMessage({ id: "settings.modelProvider.githubCopilotLogin.copyCode" })}
+            </Button>
+            <Button type="button" size="sm" variant="outline" onClick={() => void cancelLogin()}>
+              {intl.formatMessage({ id: "settings.modelProvider.githubCopilotLogin.close" })}
+            </Button>
+          </div>
+          <p className="text-ui-sm text-foreground-subtle">
+            {intl.formatMessage({ id: "settings.modelProvider.githubCopilotLogin.waiting" })}
+          </p>
+        </div>
+      ) : null}
+      {error ? (
+        <p role="alert" className="text-ui-sm text-destructive">
+          {error}
+        </p>
+      ) : null}
+      <div className="flex flex-wrap gap-2">
+        <Button
+          type="button"
+          size="sm"
+          variant={connected ? "outline" : "default"}
+          disabled={busy || login !== null}
+          onClick={() => void startLogin()}
+        >
+          {busy && !connected ? (
+            <LoaderCircleIcon className="size-3.5 animate-spin" aria-hidden="true" />
+          ) : null}
+          {intl.formatMessage({
+            id: connected
+              ? "settings.modelProvider.githubCopilotAccount.relogin"
+              : "settings.modelProvider.githubCopilotAccount.login",
+          })}
+        </Button>
+        {connected ? (
+          <>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={busy}
+              onClick={() => void refreshModels()}
+            >
+              {intl.formatMessage({
+                id: "settings.modelProvider.githubCopilotAccount.refreshModels",
+              })}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              disabled={busy}
+              onClick={() => void logout()}
+            >
+              {intl.formatMessage({ id: "settings.modelProvider.githubCopilotAccount.logout" })}
+            </Button>
+          </>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
 /** Anthropic 账户区块：Claude 浏览器 OAuth 由 Host 交换授权码，卡片只展示状态和输入入口。 */
 export function ProviderAnthropicAccountSection({ providerId }: { providerId: string }) {
   const { intl, locale } = useZCodeIntl();
@@ -1417,7 +1717,8 @@ export function ProviderModelsSection({
     providerAccess?.type === "opencode-account" ||
     providerAccess?.type === "deepseek-account" ||
     providerAccess?.type === "openai-account" ||
-    providerAccess?.type === "anthropic-account";
+    providerAccess?.type === "anthropic-account" ||
+    providerAccess?.type === "github-copilot-account";
   const [addDialogOpen, setAddDialogOpen] = useState(false);
   const [addSaving, setAddSaving] = useState(false);
   const addSavingRef = useRef(false);

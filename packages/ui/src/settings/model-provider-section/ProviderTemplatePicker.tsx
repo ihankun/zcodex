@@ -65,7 +65,7 @@ function compareVendorGroups(a: ProviderTemplateVendorGroup, b: ProviderTemplate
 
 function resolveTemplateAccountKind(
   template: ProviderTemplate,
-): "opencode" | "deepseek" | "openai" | "anthropic" | null {
+): "opencode" | "deepseek" | "openai" | "anthropic" | "github-copilot" | null {
   const accessType = template.config.access?.type;
   return accessType === "opencode-account"
     ? "opencode"
@@ -75,7 +75,9 @@ function resolveTemplateAccountKind(
         ? "openai"
         : accessType === "anthropic-account"
           ? "anthropic"
-          : null;
+          : accessType === "github-copilot-account"
+            ? "github-copilot"
+            : null;
 }
 
 function resolveTemplateOpenaiMethod(template: ProviderTemplate): OpenaiAccountMethod | null {
@@ -237,6 +239,7 @@ export function ProviderTemplatePicker({
   onConnectDeepseek,
   onConnectOpenai,
   onConnectAnthropic,
+  onConnectGithubCopilot,
   creating,
 }: {
   templates: ProviderSettingsView["providerTemplates"];
@@ -253,6 +256,8 @@ export function ProviderTemplatePicker({
   onConnectOpenai?: (method: OpenaiAccountMethod, templateId: string) => void;
   /** Anthropic Claude 浏览器 OAuth 登录模板：先授权，成功后再创建 Provider。 */
   onConnectAnthropic?: (templateId: string) => void;
+  /** GitHub Copilot 设备码登录模板：先授权，成功后再创建 Provider。 */
+  onConnectGithubCopilot?: (templateId: string) => void;
   creating: boolean;
 }) {
   const { intl, locale } = useZCodeIntl();
@@ -308,6 +313,11 @@ export function ProviderTemplatePicker({
     if (accountKind === "anthropic") {
       return intl.formatMessage({ id: "settings.modelProvider.anthropicAccount.browserLogin" });
     }
+    if (accountKind === "github-copilot") {
+      return intl.formatMessage({
+        id: "settings.modelProvider.githubCopilotAccount.browserLogin",
+      });
+    }
     return undefined;
   };
   const createWithFeedback = async (create: () => Promise<void>) => {
@@ -350,6 +360,10 @@ export function ProviderTemplatePicker({
     }
     if (accountKind === "anthropic" && onConnectAnthropic) {
       onConnectAnthropic(template.templateId);
+      return;
+    }
+    if (accountKind === "github-copilot" && onConnectGithubCopilot) {
+      onConnectGithubCopilot(template.templateId);
       return;
     }
     void createWithFeedback(() => onCreateFromTemplate(template.templateId));

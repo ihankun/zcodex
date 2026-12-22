@@ -8,6 +8,7 @@ import {
   completeDeepseekAccountAccessDataSchema,
   completeOpenaiAccountAccessDataSchema,
   completeAnthropicAccountAccessDataSchema,
+  completeGithubCopilotAccountAccessDataSchema,
   openaiAccountMethodDataSchema,
   completeProviderApiDataSchema,
   completeProviderConfigDataSchema,
@@ -22,6 +23,7 @@ import {
   type deepseekAccountAccessDataSchema,
   type openaiAccountAccessDataSchema,
   type anthropicAccountAccessDataSchema,
+  type githubCopilotAccountAccessDataSchema,
   type providerAccessDataSchema,
   type providerApiDataSchema,
   type providerConfigDataSchema,
@@ -238,10 +240,7 @@ export class OpenaiAccountAccessConfig extends ConfigOverlay<OpenaiAccountAccess
   }
 }
 
-export type AnthropicAccountAccessConfigInput = Omit<
-  AnthropicAccountAccessConfigObject,
-  "type"
->;
+export type AnthropicAccountAccessConfigInput = Omit<AnthropicAccountAccessConfigObject, "type">;
 
 export type AnthropicAccountAccessConfigObject = Readonly<
   z.infer<typeof anthropicAccountAccessDataSchema>
@@ -279,13 +278,55 @@ export class AnthropicAccountAccessConfig extends ConfigOverlay<AnthropicAccount
   }
 }
 
+export type GithubCopilotAccountAccessConfigInput = Omit<
+  GithubCopilotAccountAccessConfigObject,
+  "type"
+>;
+
+export type GithubCopilotAccountAccessConfigObject = Readonly<
+  z.infer<typeof githubCopilotAccountAccessDataSchema>
+>;
+
+/**
+ * GitHub Copilot 设备码登录。entitled 只由 Account Overlay 写入运行时快照，
+ * 不保存到用户配置；配置文件里只有 type。
+ */
+export class GithubCopilotAccountAccessConfig extends ConfigOverlay<GithubCopilotAccountAccessConfig> {
+  readonly type = "github-copilot-account" as const;
+  readonly entitled?: GithubCopilotAccountAccessConfigInput["entitled"];
+
+  constructor(input: GithubCopilotAccountAccessConfigInput = {}) {
+    super();
+    this.entitled = input.entitled;
+    Object.freeze(this);
+  }
+
+  overlay(next: GithubCopilotAccountAccessConfig): GithubCopilotAccountAccessConfig {
+    return new GithubCopilotAccountAccessConfig({
+      entitled: this.overlayValue(this.entitled, next.entitled),
+    });
+  }
+
+  validateComplete(path: readonly string[] = []): readonly ConfigValidationIssue[] {
+    return validateConfigSchema(completeGithubCopilotAccountAccessDataSchema, this.toJSON(), path);
+  }
+
+  toJSON(): GithubCopilotAccountAccessConfigObject {
+    return {
+      type: this.type,
+      ...objectWithoutUndefined({ entitled: this.entitled }),
+    };
+  }
+}
+
 export type ProviderAccessConfig =
   | ApiKeyAccessConfig
   | ZhipuAccountAccessConfig
   | OpencodeAccountAccessConfig
   | DeepseekAccountAccessConfig
   | OpenaiAccountAccessConfig
-  | AnthropicAccountAccessConfig;
+  | AnthropicAccountAccessConfig
+  | GithubCopilotAccountAccessConfig;
 
 export type ProviderAccessConfigObject = Readonly<z.infer<typeof providerAccessDataSchema>>;
 
@@ -687,6 +728,8 @@ function overlayProviderAccess(
       return current.overlay(next as OpenaiAccountAccessConfig);
     case "anthropic-account":
       return current.overlay(next as AnthropicAccountAccessConfig);
+    case "github-copilot-account":
+      return current.overlay(next as GithubCopilotAccountAccessConfig);
   }
 }
 

@@ -2953,6 +2953,8 @@ export const zcodeProviderRuntimeHeadersRequestParamsSchema = z
     openaiAccount: z.object({ method: zcodeOpenaiAccountMethodSchema }).strict().optional(),
     /** Anthropic Claude 账户浏览器 OAuth 登录 Provider 的请求期凭据；与账号套餐 access 互斥。 */
     anthropicAccount: z.literal(true).optional(),
+    /** GitHub Copilot 设备码登录 Provider 的请求期凭据；与账号套餐 access 互斥。 */
+    githubCopilotAccount: z.literal(true).optional(),
     expectedAccountScope: z
       .string()
       .regex(/^[a-f0-9]{64}$/)

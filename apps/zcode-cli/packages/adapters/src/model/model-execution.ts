@@ -350,7 +350,9 @@ export class AiSdkModelExecution {
 
       case "anthropic": {
         const headerOnlyAccount = providerConfig.access?.type === "deepseek-account";
-        const bearerAccount = providerConfig.access?.type === "anthropic-account";
+        const bearerAccount =
+          providerConfig.access?.type === "anthropic-account" ||
+          providerConfig.access?.type === "github-copilot-account";
         const provider = createAnthropic({
           // DeepSeek 账户 token 只走 x-dsh-auth-token；Anthropic OAuth 走请求期注入的
           // Authorization + anthropic-beta。SDK 需要一个非空 key 才构造 factory，
@@ -521,7 +523,8 @@ function applyModelRequestAuth(
   const headers =
     providerConfig.access.type === "zhipu-account" ||
     providerConfig.access.type === "openai-account" ||
-    providerConfig.access.type === "anthropic-account"
+    providerConfig.access.type === "anthropic-account" ||
+    providerConfig.access.type === "github-copilot-account"
       ? withoutModelAuthHeaders(staticHeaders)
       : staticHeaders;
   return {

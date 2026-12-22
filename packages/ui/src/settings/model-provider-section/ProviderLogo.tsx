@@ -14,6 +14,8 @@ import moonshotKimiLogo from "@/assets/provider-icons/model-provider-moonshot-ki
 import openAiLogo from "@/assets/provider-icons/model-provider-openai.png";
 import openAiLogoDark from "@/assets/provider-icons/model-provider-openai-dark.png";
 import anthropicLogoDark from "@/assets/provider-icons/model-provider-anthropic-dark.png";
+import githubCopilotLight from "@/assets/provider-icons/model-provider-github-copilot-light.svg";
+import githubCopilotDark from "@/assets/provider-icons/model-provider-github-copilot-dark.svg";
 import xAiLogo from "@/assets/provider-icons/model-provider-xai.png";
 import googleLogo from "@/assets/provider-icons/model-provider-google.png";
 import xiaomiMimoLogo from "@/assets/provider-icons/model-provider-xiaomi-mimo.png";
@@ -50,6 +52,7 @@ const BUILTIN_PROVIDER_LOGO_ASSETS: Readonly<Record<string, BuiltinProviderLogoA
   "xiaomi-mimo": { light: xiaomiMimoLogo },
   openai: { light: openAiLogo, dark: openAiLogoDark },
   anthropic: { light: anthropicLogo, dark: anthropicLogoDark },
+  "github-copilot": { light: githubCopilotLight, dark: githubCopilotDark },
   xai: { light: xAiLogo },
   google: { light: googleLogo },
   openrouter: { light: openrouterLight, dark: openrouterDark },

@@ -7,6 +7,7 @@ import {
   deepseekAccountAccessDataSchema,
   openaiAccountAccessDataSchema,
   anthropicAccountAccessDataSchema,
+  githubCopilotAccountAccessDataSchema,
   opencodeAccountAccessDataSchema,
   personalProviderApiDataSchema,
   providerConfigDataSchema,
@@ -110,6 +111,7 @@ export const providerTemplateConfigRuleSchema = providerTemplateDataSchema.exten
           deepseekAccountAccessDataSchema,
           openaiAccountAccessDataSchema,
           anthropicAccountAccessDataSchema,
+          githubCopilotAccountAccessDataSchema,
         ])
         .nullable()
         .optional(),

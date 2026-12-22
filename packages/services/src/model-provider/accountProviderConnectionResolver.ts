@@ -96,6 +96,14 @@ export interface AccountProviderConnectionResolverOptions {
       readonly unavailableReason?: AccountProviderUnavailableReason;
     }>;
   };
+  /** GitHub Copilot 设备码登录 Provider 的账号事实；未装配时 fail-closed。 */
+  readonly githubCopilotAccount?: {
+    getStatus(): Promise<{
+      readonly availability: "available" | "unavailable";
+      readonly unavailableReason?: AccountProviderUnavailableReason;
+      readonly login?: string;
+    }>;
+  };
 }
 
 export interface CodingPlanFamilyAvailabilityResolverOptions {
@@ -455,6 +463,34 @@ export function createAccountProviderConnectionResolver(
         }
         if (status.availability === "available") {
           connections.push({ providerId, status: "available", current: true });
+          continue;
+        }
+        connections.push({
+          providerId,
+          status: "unavailable",
+          unavailableReason: status.unavailableReason ?? "not-authenticated",
+        });
+      }
+    }
+
+    // GitHub Copilot 设备码登录账户同样只看 Host 凭据；失效时撤回模型。
+    const githubCopilotProviders = configuredProviders
+      .entries()
+      .filter(([, config]) => config.access?.type === "github-copilot-account");
+    if (githubCopilotProviders.length > 0) {
+      const status = await options.githubCopilotAccount?.getStatus();
+      for (const [providerId] of githubCopilotProviders) {
+        if (!status) {
+          connections.push({ providerId, status: "unknown" });
+          continue;
+        }
+        if (status.availability === "available") {
+          connections.push({
+            providerId,
+            status: "available",
+            ...(status.login ? { connectionKey: status.login } : {}),
+            current: true,
+          });
           continue;
         }
         connections.push({

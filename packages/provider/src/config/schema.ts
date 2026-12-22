@@ -6,6 +6,7 @@ import {
   AnthropicAccountAccessConfig,
   ApiKeyAccessConfig,
   DeepseekAccountAccessConfig,
+  GithubCopilotAccountAccessConfig,
   OpenaiAccountAccessConfig,
   OpencodeAccountAccessConfig,
   ProviderApiConfig,
@@ -39,6 +40,7 @@ const accountProviderConfigSchema = providerConfigDataSchema
           "deepseek-account",
           "openai-account",
           "anthropic-account",
+          "github-copilot-account",
         ]),
         method: z
           .enum(["chatgpt-token-sharing", "chatgpt-browser", "chatgpt-headless"])
@@ -180,7 +182,9 @@ function createProviderConfig(config: z.infer<typeof providerConfigDataSchema>):
                 ? new OpenaiAccountAccessConfig(config.access)
                 : config.access.type === "anthropic-account"
                   ? new AnthropicAccountAccessConfig(config.access)
-                  : new ApiKeyAccessConfig(config.access),
+                  : config.access.type === "github-copilot-account"
+                    ? new GithubCopilotAccountAccessConfig(config.access)
+                    : new ApiKeyAccessConfig(config.access),
     api: config.api == null ? config.api : new ProviderApiConfig(config.api),
   });
 }

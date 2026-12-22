@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- ProviderRuntime 集中装配各账号登录回调、Provider 配置与 Registry 事件顺序，拆散会让登录后模型同步与凭据变更边界更难追踪。 */
 import {
   NodeModelSelectionConfigRepository,
   createNodeModelSelectionFacade,
@@ -29,6 +30,7 @@ import {
   type DeepseekLoginBeginView,
   type DeepseekLoginPollView,
   type IAnthropicAccountControl,
+  type IGithubCopilotAccountControl,
   type IDeepseekAccountControl,
   type IModelSelectionService,
   type IOpenaiAccountControl,
@@ -38,6 +40,9 @@ import {
   type OpenaiAccountStatusView,
   type OpenaiLoginBeginView,
   type OpenaiLoginPollView,
+  type GithubCopilotAccountStatusView,
+  type GithubCopilotLoginBeginView,
+  type GithubCopilotLoginPollView,
   type OpencodeAccountStatusView,
   type OpencodeLoginBeginView,
   type OpencodeLoginPollView,
@@ -51,6 +56,11 @@ import {
 import type { DeepseekAccountService } from "./deepseekAccountService.js";
 import type { OpenaiAccountService } from "./openaiAccountService.js";
 import type { AnthropicAccountService } from "./anthropicAccountService.js";
+import {
+  GithubCopilotAccountError,
+  type GithubCopilotAccountService,
+  type GithubCopilotModel,
+} from "./githubCopilotAccountService.js";
 import type { OpenaiAccountMethod } from "@zcode/shared";
 import { createServiceLogger } from "#src/logger/serviceLogger.js";
 
@@ -63,6 +73,7 @@ export interface ProviderRuntimeOptions extends ProviderConfigRuntimeOptions {
   readonly deepseekAccount?: DeepseekAccountService;
   readonly openaiAccount?: OpenaiAccountService;
   readonly anthropicAccount?: AnthropicAccountService;
+  readonly githubCopilotAccount?: GithubCopilotAccountService;
 }
 
 export interface ProviderRuntimeDependencies {
@@ -74,6 +85,7 @@ export interface ProviderRuntimeDependencies {
   readonly deepseekAccount?: DeepseekAccountService;
   readonly openaiAccount?: OpenaiAccountService;
   readonly anthropicAccount?: AnthropicAccountService;
+  readonly githubCopilotAccount?: GithubCopilotAccountService;
   readonly modelSelectionConfiguredDefaultSource?: ModelSelectionConfiguredDefaultSource;
   readonly disposeModelSelectionConfiguredDefaultSource?: () => void;
 }
@@ -113,6 +125,7 @@ export class ProviderRuntime {
   readonly #disposeDeepseekAccountChange?: () => void;
   readonly #disposeOpenaiAccountChange?: () => void;
   readonly #disposeAnthropicAccountChange?: () => void;
+  readonly #disposeGithubCopilotAccountChange?: () => void;
   #startPromise: ReturnType<ProviderRegistryService["start"]> | null = null;
   #disposed = false;
 
@@ -193,6 +206,18 @@ export class ProviderRuntime {
         // 刷新失败由 AccountProviderService 的 last-known-good 与错误事件处理。
       });
     });
+    const githubCopilotAccountControl = dependencies.githubCopilotAccount
+      ? createGithubCopilotAccountControl({
+          account: dependencies.githubCopilotAccount,
+          facade: settingsFacade,
+          refreshAccountSource: () => accountSource.refresh?.("github-copilot-account"),
+        })
+      : undefined;
+    this.#disposeGithubCopilotAccountChange = dependencies.githubCopilotAccount?.onDidChange(() => {
+      void Promise.resolve(accountSource.refresh?.("github-copilot-account")).catch(() => {
+        // 刷新失败由 AccountProviderService 的 last-known-good 与错误事件处理。
+      });
+    });
     this.providerSettings = createProviderSettingsService(
       settingsFacade,
       ensureReady,
@@ -201,6 +226,7 @@ export class ProviderRuntime {
       deepseekAccountControl,
       openaiAccountControl,
       anthropicAccountControl,
+      githubCopilotAccountControl,
     );
     this.#modelSelectionRuntime = createModelSelectionService(
       createNodeModelSelectionFacade(this.registryService),
@@ -229,6 +255,7 @@ export class ProviderRuntime {
     this.#disposeDeepseekAccountChange?.();
     this.#disposeOpenaiAccountChange?.();
     this.#disposeAnthropicAccountChange?.();
+    this.#disposeGithubCopilotAccountChange?.();
     this.#modelSelectionRuntime.dispose();
     this.registryService.dispose();
     this.#disposeAccountSource?.();
@@ -707,6 +734,210 @@ function createAnthropicAccountControl(input: {
     async cancel(): Promise<void> {
       await input.account.cancelLogin();
     },
+  };
+}
+
+const GITHUB_COPILOT_TEMPLATE_ID = "github-copilot-account";
+const GITHUB_COPILOT_PROVIDER_NAME = "GitHub Copilot";
+
+/** GitHub Copilot 设备码登录、模型发现与 Provider 创建/同步都收在 Host 内。 */
+function createGithubCopilotAccountControl(input: {
+  readonly account: GithubCopilotAccountService;
+  readonly facade: ProviderSettingsFacade;
+  readonly refreshAccountSource: () => Promise<unknown> | unknown;
+}): IGithubCopilotAccountControl {
+  let preferredLocale: "zh-CN" | "en-US" = "en-US";
+
+  const findProvider = (view: ProviderSettingsView) =>
+    view.providers.find((provider) => provider.templateId === GITHUB_COPILOT_TEMPLATE_ID);
+
+  const syncModelsIntoProvider = async (
+    providerId: ProviderId,
+    models: readonly GithubCopilotModel[],
+  ) => {
+    await input.facade.syncPersonalModels(
+      providerId,
+      models.map((model) => ({
+        modelId: model.id,
+        config: toGithubCopilotModelConfig(model),
+      })),
+    );
+  };
+
+  const syncProvider = async (): Promise<{
+    providerId: ProviderId;
+    modelCount: number;
+  }> => {
+    const models = await input.account.getModels();
+    if (models.length === 0) {
+      throw new GithubCopilotAccountError(
+        "not-entitled",
+        "GitHub Copilot returned no chat models for this account.",
+      );
+    }
+    const view = input.facade.getView();
+    let providerId = findProvider(view)?.providerId;
+    let created = false;
+    if (!providerId) {
+      const result = await input.facade.createPersonalProvider({
+        templateId: GITHUB_COPILOT_TEMPLATE_ID,
+        providerName: GITHUB_COPILOT_PROVIDER_NAME,
+        locale: preferredLocale,
+        initialConfig: { access: { type: "github-copilot-account" } },
+      });
+      providerId = result.providerId;
+      created = true;
+    }
+    try {
+      await syncModelsIntoProvider(providerId, models);
+    } catch (error) {
+      // 首次创建后同步失败不留下空 Provider；已有 Provider 保留旧模型，等待重试。
+      if (created) await input.facade.deletePersonalProvider(providerId).catch(() => {});
+      throw error;
+    }
+    await input.refreshAccountSource();
+    return { providerId, modelCount: models.length };
+  };
+
+  const status = async (): Promise<GithubCopilotAccountStatusView> => {
+    const [accountStatus, view] = await Promise.all([
+      input.account.getStatus(),
+      Promise.resolve(input.facade.getView()),
+    ]);
+    const provider = findProvider(view);
+    return {
+      connected: accountStatus.connected,
+      availability: accountStatus.availability,
+      ...(accountStatus.unavailableReason
+        ? { unavailableReason: accountStatus.unavailableReason }
+        : {}),
+      ...(accountStatus.login ? { login: accountStatus.login } : {}),
+      ...(provider ? { providerId: provider.providerId } : {}),
+      modelCount: provider?.models.length ?? 0,
+    };
+  };
+
+  return {
+    async begin(options = {}): Promise<GithubCopilotLoginBeginView> {
+      if (options.locale) preferredLocale = options.locale;
+      const result = await input.account.beginLogin({ force: options.force });
+      if (result.status === "already-connected") {
+        const existing = findProvider(input.facade.getView());
+        if (existing && existing.models.length > 0) {
+          return { status: "already-connected", providerId: existing.providerId };
+        }
+        const synced = await syncProvider();
+        return { status: "already-connected", providerId: synced.providerId };
+      }
+      return {
+        status: "pending",
+        userCode: result.userCode,
+        verificationUri: result.verificationUri,
+        expiresAt: result.expiresAt,
+        intervalMs: result.intervalMs,
+      };
+    },
+    async poll(): Promise<GithubCopilotLoginPollView> {
+      const result = await input.account.pollLogin();
+      if (result.status !== "success") return result;
+      try {
+        const synced = await syncProvider();
+        return { status: "success", ...synced };
+      } catch (error) {
+        if (error instanceof GithubCopilotAccountError && error.reason === "not-entitled") {
+          return { status: "not-entitled", message: error.message };
+        }
+        return {
+          status: "error",
+          message: error instanceof Error ? error.message : String(error),
+        };
+      }
+    },
+    status,
+    async logout(): Promise<GithubCopilotAccountStatusView> {
+      await input.account.logout();
+      await input.refreshAccountSource();
+      return status();
+    },
+    async cancel(): Promise<void> {
+      await input.account.cancelLogin();
+    },
+    async refreshModels(providerId?: ProviderId): Promise<GithubCopilotAccountStatusView> {
+      const models = await input.account.getModels();
+      const currentProviderId = providerId ?? findProvider(input.facade.getView())?.providerId;
+      if (!currentProviderId) throw new Error("GitHub Copilot provider is not created");
+      await syncModelsIntoProvider(currentProviderId, models);
+      await input.refreshAccountSource();
+      return status();
+    },
+  };
+}
+
+function toGithubCopilotModelConfig(model: GithubCopilotModel): ModelConfigObject {
+  const reasoning = resolveGithubCopilotReasoningOption(model);
+  const maxOutputMap =
+    model.api.type === "openai-responses"
+      ? '{"max_output_tokens": maxOutputTokens}'
+      : '{"max_tokens": maxOutputTokens}';
+  return {
+    enabled: true,
+    ...(model.name ? { displayName: model.name } : {}),
+    api: { type: model.api.type, baseUrl: model.api.baseUrl },
+    properties: {
+      requiresMfjsToolSchema: false,
+      contextWindow: Math.max(1, Math.floor(model.contextWindow)),
+      inputFormat: {
+        supportsText: true,
+        supportsImage: model.supportsImage,
+        supportsVideo: false,
+        supportsAudio: false,
+        supportsPdf: model.supportsPdf,
+      },
+      outputFormat: { supportsText: true },
+      supportsToolCall: model.supportsToolCall,
+      supportsJsonSchemaOutput: model.supportsJsonSchemaOutput,
+      supportsNativeWebSearch: false,
+      supportsMidConversationSystem: false,
+    },
+    optionSpecs: {
+      reasoningLevel: reasoning,
+      maxOutputTokens: {
+        max: Math.max(1, Math.floor(model.maxOutputTokens)),
+        map: maxOutputMap,
+      },
+    },
+  };
+}
+
+function resolveGithubCopilotReasoningOption(model: GithubCopilotModel): {
+  readonly values: string[];
+  readonly map: string;
+} {
+  const disabled = { values: ["disabled"], map: "{}" };
+  if (model.api.type === "anthropic-messages") {
+    if (model.reasoningEfforts.length > 0 && model.adaptiveThinking) {
+      return {
+        values: [...model.reasoningEfforts],
+        map: '{"thinking": {"type": "adaptive"}, "output_config": {"effort": reasoningLevel}}',
+      };
+    }
+    if (model.maxThinkingBudget !== undefined && model.maxThinkingBudget > 1) {
+      const maxBudget = Math.max(1, Math.floor(model.maxThinkingBudget) - 1);
+      const highBudget = Math.max(1, Math.floor(model.maxThinkingBudget / 2));
+      return {
+        values: ["high", "max"],
+        map: `reasoningLevel == "max" ? {"thinking": {"type": "enabled", "budget_tokens": ${maxBudget}}} : {"thinking": {"type": "enabled", "budget_tokens": ${highBudget}}}`,
+      };
+    }
+    return disabled;
+  }
+  if (model.reasoningEfforts.length === 0) return disabled;
+  return {
+    values: [...model.reasoningEfforts],
+    map:
+      model.api.type === "openai-responses"
+        ? '{"reasoning": {"effort": reasoningLevel}}'
+        : '{"reasoning_effort": reasoningLevel}',
   };
 }
 

@@ -190,6 +190,49 @@ export interface IAnthropicAccountControl {
   cancel(): Promise<void>;
 }
 
+export interface GithubCopilotLoginBeginView {
+  readonly status: "pending" | "already-connected";
+  readonly providerId?: ProviderId;
+  readonly userCode?: string;
+  readonly verificationUri?: string;
+  readonly expiresAt?: number;
+  readonly intervalMs?: number;
+}
+
+export type GithubCopilotLoginPollView =
+  | { readonly status: "pending"; readonly intervalMs: number }
+  | {
+      readonly status: "success";
+      readonly providerId: ProviderId;
+      readonly modelCount: number;
+    }
+  | {
+      readonly status: "access_denied" | "expired" | "cancelled" | "not-entitled" | "error";
+      readonly message?: string;
+    };
+
+export interface GithubCopilotAccountStatusView {
+  readonly connected: boolean;
+  readonly availability: "available" | "unavailable";
+  readonly unavailableReason?: "not-authenticated" | "credential-failed" | "not-entitled";
+  readonly login?: string;
+  readonly providerId?: ProviderId;
+  readonly modelCount: number;
+}
+
+/** Host 内部的 GitHub Copilot 设备码登录编排；Renderer 只看到设备码和状态，不接触 token。 */
+export interface IGithubCopilotAccountControl {
+  begin(options?: {
+    readonly force?: boolean;
+    readonly locale?: "zh-CN" | "en-US";
+  }): Promise<GithubCopilotLoginBeginView>;
+  poll(): Promise<GithubCopilotLoginPollView>;
+  status(): Promise<GithubCopilotAccountStatusView>;
+  logout(): Promise<GithubCopilotAccountStatusView>;
+  cancel(): Promise<void>;
+  refreshModels(providerId?: ProviderId): Promise<GithubCopilotAccountStatusView>;
+}
+
 export interface IProviderSettingsService {
   readonly onDidChange: Event<ProviderSettingsView>;
   getView(): Promise<ProviderSettingsView>;
@@ -265,6 +308,16 @@ export interface IProviderSettingsService {
   getAnthropicAccountStatus?(): Promise<AnthropicAccountStatusView>;
   logoutAnthropicAccount?(): Promise<AnthropicAccountStatusView>;
   cancelAnthropicLogin?(): Promise<void>;
+  /** GitHub Copilot 设备码登录；仅装配了 GitHub Copilot 账户能力的 Host 提供。 */
+  beginGithubCopilotLogin?(options?: {
+    readonly force?: boolean;
+    readonly locale?: "zh-CN" | "en-US";
+  }): Promise<GithubCopilotLoginBeginView>;
+  pollGithubCopilotLogin?(): Promise<GithubCopilotLoginPollView>;
+  getGithubCopilotAccountStatus?(): Promise<GithubCopilotAccountStatusView>;
+  logoutGithubCopilotAccount?(): Promise<GithubCopilotAccountStatusView>;
+  cancelGithubCopilotLogin?(): Promise<void>;
+  refreshGithubCopilotModels?(providerId?: ProviderId): Promise<GithubCopilotAccountStatusView>;
 }
 
 export const IProviderSettingsService = createServiceDescriptor<IProviderSettingsService>(
@@ -311,6 +364,7 @@ export function createProviderSettingsService(
   deepseekAccount?: IDeepseekAccountControl,
   openaiAccount?: IOpenaiAccountControl,
   anthropicAccount?: IAnthropicAccountControl,
+  githubCopilotAccount?: IGithubCopilotAccountControl,
 ): IProviderSettingsService {
   return {
     onDidChange: toEvent((listener) => facade.onDidChange(listener)),
@@ -510,6 +564,37 @@ export function createProviderSettingsService(
           cancelAnthropicLogin: async () => {
             await ensureReady();
             return anthropicAccount.cancel();
+          },
+        }
+      : {}),
+    ...(githubCopilotAccount
+      ? {
+          beginGithubCopilotLogin: async (options?: {
+            readonly force?: boolean;
+            readonly locale?: "zh-CN" | "en-US";
+          }) => {
+            await ensureReady();
+            return githubCopilotAccount.begin(options);
+          },
+          pollGithubCopilotLogin: async () => {
+            await ensureReady();
+            return githubCopilotAccount.poll();
+          },
+          getGithubCopilotAccountStatus: async () => {
+            await ensureReady();
+            return githubCopilotAccount.status();
+          },
+          logoutGithubCopilotAccount: async () => {
+            await ensureReady();
+            return githubCopilotAccount.logout();
+          },
+          cancelGithubCopilotLogin: async () => {
+            await ensureReady();
+            return githubCopilotAccount.cancel();
+          },
+          refreshGithubCopilotModels: async (providerId?: ProviderId) => {
+            await ensureReady();
+            return githubCopilotAccount.refreshModels(providerId);
           },
         }
       : {}),
