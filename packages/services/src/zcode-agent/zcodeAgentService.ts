@@ -1173,6 +1173,10 @@ interface CreateZCodeAgentServiceBaseOptions extends Omit<
     providerId: string,
     input: { readonly method: OpenaiAccountMethod; readonly sessionId: string },
   ) => Promise<AccountRequestAuthMaterial | undefined>;
+  /** Anthropic Claude 浏览器 OAuth 登录 Provider 的请求期凭据解析。 */
+  resolveAnthropicAccountRequestAuth?: (
+    providerId: string,
+  ) => Promise<AccountRequestAuthMaterial | undefined>;
   /** Desktop Host 请求 Main 登记 Agent 已授权的精确本地视频路径。 */
   authorizeLocalMediaPreviewPath?: (path: string) => Promise<string>;
   modelSelectionReadinessSource?: ModelSelectionReadinessSource;
@@ -1758,6 +1762,7 @@ export function createZCodeAgentService(
   const resolveOpencodeAccountRequestAuth = options?.resolveOpencodeAccountRequestAuth;
   const resolveDeepseekAccountRequestAuth = options?.resolveDeepseekAccountRequestAuth;
   const resolveOpenaiAccountRequestAuth = options?.resolveOpenaiAccountRequestAuth;
+  const resolveAnthropicAccountRequestAuth = options?.resolveAnthropicAccountRequestAuth;
   const accountProviderConfigSource = options?.accountProviderConfigSource;
   const modelSelectionReadinessSource = options?.modelSelectionReadinessSource;
   const sessionRuntimePreferencesAuthority = options?.sessionRuntimePreferencesAuthority ?? "local";
@@ -1839,6 +1844,12 @@ export function createZCodeAgentService(
         method: request.openaiAccount.method,
         sessionId: request.sessionId,
       });
+    }
+    if (request.anthropicAccount) {
+      if (!resolveAnthropicAccountRequestAuth) {
+        throw new Error("Anthropic account request auth resolver is unavailable");
+      }
+      return resolveAnthropicAccountRequestAuth(request.providerId);
     }
     if (!request.accountAccess || !accountRequestAuthService) {
       return undefined;
@@ -1949,6 +1960,7 @@ export function createZCodeAgentService(
         pending.request.opencodeAccount ||
         pending.request.deepseekAccount ||
         pending.request.openaiAccount ||
+        pending.request.anthropicAccount ||
         (accountRequestAuthService &&
           access &&
           !requiresRequestVerification(access, pending.request.requestVerificationConfig))

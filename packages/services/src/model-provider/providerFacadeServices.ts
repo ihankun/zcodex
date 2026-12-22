@@ -155,6 +155,41 @@ export interface IOpenaiAccountControl {
   cancel(): Promise<void>;
 }
 
+export interface AnthropicLoginBeginView {
+  readonly status: "pending" | "already-connected";
+  readonly providerId?: ProviderId;
+  readonly authorizeUrl?: string;
+  readonly expiresAt?: number;
+}
+
+export type AnthropicLoginSubmitView =
+  | {
+      readonly status: "success";
+      readonly providerId: ProviderId;
+      readonly modelCount: number;
+    }
+  | { readonly status: "error"; readonly message?: string };
+
+export interface AnthropicAccountStatusView {
+  readonly connected: boolean;
+  readonly availability: "available" | "unavailable";
+  readonly unavailableReason?: "not-authenticated" | "credential-failed";
+  readonly providerId?: ProviderId;
+  readonly modelCount: number;
+}
+
+/** Host 内部的 Anthropic Claude 浏览器 OAuth 登录编排；Renderer 不接触 token。 */
+export interface IAnthropicAccountControl {
+  begin(options?: {
+    readonly force?: boolean;
+    readonly locale?: "zh-CN" | "en-US";
+  }): Promise<AnthropicLoginBeginView>;
+  submit(code: string): Promise<AnthropicLoginSubmitView>;
+  status(): Promise<AnthropicAccountStatusView>;
+  logout(): Promise<AnthropicAccountStatusView>;
+  cancel(): Promise<void>;
+}
+
 export interface IProviderSettingsService {
   readonly onDidChange: Event<ProviderSettingsView>;
   getView(): Promise<ProviderSettingsView>;
@@ -221,6 +256,15 @@ export interface IProviderSettingsService {
   getOpenaiAccountStatus?(method: OpenaiAccountMethod): Promise<OpenaiAccountStatusView>;
   logoutOpenaiAccount?(method: OpenaiAccountMethod): Promise<OpenaiAccountStatusView>;
   cancelOpenaiLogin?(): Promise<void>;
+  /** Anthropic Claude 浏览器 OAuth 登录；仅装配了 Anthropic 账户能力的 Host 提供。 */
+  beginAnthropicLogin?(options?: {
+    readonly force?: boolean;
+    readonly locale?: "zh-CN" | "en-US";
+  }): Promise<AnthropicLoginBeginView>;
+  submitAnthropicLoginCode?(code: string): Promise<AnthropicLoginSubmitView>;
+  getAnthropicAccountStatus?(): Promise<AnthropicAccountStatusView>;
+  logoutAnthropicAccount?(): Promise<AnthropicAccountStatusView>;
+  cancelAnthropicLogin?(): Promise<void>;
 }
 
 export const IProviderSettingsService = createServiceDescriptor<IProviderSettingsService>(
@@ -266,6 +310,7 @@ export function createProviderSettingsService(
   opencodeAccount?: IOpencodeAccountControl,
   deepseekAccount?: IDeepseekAccountControl,
   openaiAccount?: IOpenaiAccountControl,
+  anthropicAccount?: IAnthropicAccountControl,
 ): IProviderSettingsService {
   return {
     onDidChange: toEvent((listener) => facade.onDidChange(listener)),
@@ -438,6 +483,33 @@ export function createProviderSettingsService(
           cancelOpenaiLogin: async () => {
             await ensureReady();
             return openaiAccount.cancel();
+          },
+        }
+      : {}),
+    ...(anthropicAccount
+      ? {
+          beginAnthropicLogin: async (options?: {
+            readonly force?: boolean;
+            readonly locale?: "zh-CN" | "en-US";
+          }) => {
+            await ensureReady();
+            return anthropicAccount.begin(options);
+          },
+          submitAnthropicLoginCode: async (code: string) => {
+            await ensureReady();
+            return anthropicAccount.submit(code);
+          },
+          getAnthropicAccountStatus: async () => {
+            await ensureReady();
+            return anthropicAccount.status();
+          },
+          logoutAnthropicAccount: async () => {
+            await ensureReady();
+            return anthropicAccount.logout();
+          },
+          cancelAnthropicLogin: async () => {
+            await ensureReady();
+            return anthropicAccount.cancel();
           },
         }
       : {}),

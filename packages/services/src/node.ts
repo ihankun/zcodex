@@ -306,6 +306,15 @@ export type {
   OpenaiLoginBeginResult,
   OpenaiLoginPollResult,
 } from "./model-provider/openaiAccountService.js";
+export { createAnthropicAccountService } from "./model-provider/anthropicAccountService.js";
+export type {
+  AnthropicAccountService,
+  AnthropicAccountStatus,
+  AnthropicCredential,
+  AnthropicLoginBegin,
+  AnthropicLoginBeginResult,
+  AnthropicLoginSubmitResult,
+} from "./model-provider/anthropicAccountService.js";
 export type {
   OpencodeAccountService,
   OpencodeAccountStatus,
@@ -558,6 +567,7 @@ import { createAccountProjectTokenClient } from "./model-provider/accountProject
 import { createOpencodeAccountService } from "./model-provider/opencodeAccountService.js";
 import { createDeepseekAccountService } from "./model-provider/deepseekAccountService.js";
 import { createOpenaiAccountService } from "./model-provider/openaiAccountService.js";
+import { createAnthropicAccountService } from "./model-provider/anthropicAccountService.js";
 import { AccountProviderApiKeyResolver } from "./model-provider/accountProviderApiKeyResolver.js";
 import { createProviderConfigRuntime } from "./model-provider/providerConfigRuntime.js";
 import { fetchZCodeBuiltinRemoteRelease } from "./model-provider/zcodeBuiltinRemoteConfig.js";
@@ -1753,6 +1763,10 @@ export function createLocalServices(options: {
     credentialService,
     appVersion: ZCODE_VERSION,
   });
+  const anthropicAccountService = createAnthropicAccountService({
+    credentialService,
+    appVersion: ZCODE_VERSION,
+  });
   const accountProviderConfigSource = createAccountProviderConfigSource({
     loadSessionRevision: async () =>
       (await oauthCredentialRepo.loadSessionSnapshot())[OAUTH_SESSION_REVISION_KEY] ?? null,
@@ -1778,6 +1792,7 @@ export function createLocalServices(options: {
     opencodeAccount: opencodeAccountService,
     deepseekAccount: deepseekAccountService,
     openaiAccount: openaiAccountService,
+    anthropicAccount: anthropicAccountService,
   });
   const accountProviderRuntimeLog = createServiceLogger("account-provider-runtime");
   const modelSelectionConfiguredDefaultSource = new NodeModelSelectionConfigRepository({
@@ -1828,6 +1843,7 @@ export function createLocalServices(options: {
     opencodeAccount: opencodeAccountService,
     deepseekAccount: deepseekAccountService,
     openaiAccount: openaiAccountService,
+    anthropicAccount: anthropicAccountService,
     modelSelectionConfiguredDefaultSource,
     disposeModelSelectionConfiguredDefaultSource: () =>
       modelSelectionConfiguredDefaultSource.dispose(),
@@ -1846,6 +1862,7 @@ export function createLocalServices(options: {
       opencodeAccountService.dispose();
       deepseekAccountService.dispose();
       openaiAccountService.dispose();
+      anthropicAccountService.dispose();
     },
   });
   handleOAuthProviderLogout = createOAuthProviderLogoutHandler({
@@ -2522,6 +2539,7 @@ export function createLocalServices(options: {
         method: input.method,
         sessionId: input.sessionId,
       }),
+    resolveAnthropicAccountRequestAuth: () => anthropicAccountService.resolveRequestAuth(),
     readRequestVerificationConfig: () =>
       codingPlanSubscriptionService.getRequestVerificationConfig(),
     ...(modelSelectionReadinessSource ? { modelSelectionReadinessSource } : {}),

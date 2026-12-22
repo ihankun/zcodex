@@ -223,7 +223,8 @@ export class AiSdkModelAdapter {
         : providerConfig.access.type === "zhipu-account" ||
             providerConfig.access.type === "opencode-account" ||
             providerConfig.access.type === "deepseek-account" ||
-            providerConfig.access.type === "openai-account"
+            providerConfig.access.type === "openai-account" ||
+            providerConfig.access.type === "anthropic-account"
           ? (contextRefreshRuntimeHeadersBeforeAttempt ??
             (async () => {
               throw new ModelProtocolError(
@@ -269,6 +270,9 @@ export class AiSdkModelAdapter {
                     : {}),
                   ...(providerConfig.access.type === "openai-account"
                     ? { openaiAccount: { method: providerConfig.access.method } }
+                    : {}),
+                  ...(providerConfig.access.type === "anthropic-account"
+                    ? { anthropicAccount: true as const }
                     : {}),
                 }),
             }

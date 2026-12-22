@@ -22,6 +22,7 @@ import {
   ProviderApiKeySection,
   ProviderCardHeader,
   ProviderConnectionSection,
+  ProviderAnthropicAccountSection,
   ProviderModelsSection,
   ProviderDeepseekAccountSection,
   ProviderOpenaiAccountSection,
@@ -753,6 +754,7 @@ export function InlineEditableProviderCard({
   const isOpencodeAccountProvider = provider.config.access?.type === "opencode-account";
   const isDeepseekAccountProvider = provider.config.access?.type === "deepseek-account";
   const isOpenaiAccountProvider = provider.config.access?.type === "openai-account";
+  const isAnthropicAccountProvider = provider.config.access?.type === "anthropic-account";
   const isApiKeyProvider = isApiKeyAccess(provider.config.access);
   const effectiveHeaderVisible = headerVisible && statusSection === undefined;
 
@@ -817,7 +819,8 @@ export function InlineEditableProviderCard({
         {isAccountProvider ||
         isOpencodeAccountProvider ||
         isDeepseekAccountProvider ||
-        isOpenaiAccountProvider ? null : (
+        isOpenaiAccountProvider ||
+        isAnthropicAccountProvider ? null : (
           <ProviderConnectionSection
             provider={provider}
             readOnly={readOnlyEndpoints}
@@ -841,6 +844,8 @@ export function InlineEditableProviderCard({
             providerId={provider.providerId}
             method={provider.config.access.method}
           />
+        ) : provider.config.access?.type === "anthropic-account" ? (
+          <ProviderAnthropicAccountSection providerId={provider.providerId} />
         ) : isApiKeyProvider ? (
           <ProviderApiKeySection
             apiKeyValue={apiKeyValue}

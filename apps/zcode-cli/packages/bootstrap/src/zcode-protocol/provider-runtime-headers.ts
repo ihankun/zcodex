@@ -45,6 +45,7 @@ export function createProviderRuntimeHeadersPort(
             ...(input.opencodeAccount ? { opencodeAccount: true as const } : {}),
             ...(input.deepseekAccount ? { deepseekAccount: true as const } : {}),
             ...(input.openaiAccount ? { openaiAccount: input.openaiAccount } : {}),
+            ...(input.anthropicAccount ? { anthropicAccount: true as const } : {}),
             ...(input.expectedAccountScope
               ? { expectedAccountScope: input.expectedAccountScope }
               : {}),

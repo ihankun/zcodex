@@ -29,6 +29,7 @@ import {
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { Button } from "@/components/ui/button.js";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog.js";
+import { Input } from "@/components/ui/input.js";
 import { CopyIcon, ExternalLinkIcon, LoaderCircleIcon } from "lucide-react";
 import { useConfirmDialog } from "@/hooks/useConfirmDialog.js";
 import { useModelProviders } from "@/hooks/useModelProviders.js";
@@ -326,6 +327,7 @@ export function ModelProviderSection({
   const [opencodeLoginOpen, setOpencodeLoginOpen] = useState(false);
   const [deepseekLoginOpen, setDeepseekLoginOpen] = useState(false);
   const [openaiLoginMethod, setOpenaiLoginMethod] = useState<OpenaiAccountMethod | null>(null);
+  const [anthropicLoginOpen, setAnthropicLoginOpen] = useState(false);
   // 用户在“添加供应商”里主动展开的智谱品牌入口；登录对应族后由 family domain 接管常驻。
   const [revealedPresetIds, setRevealedPresetIds] = useState<ReadonlySet<BuiltinModelProviderId>>(
     () => new Set(),
@@ -1219,6 +1221,7 @@ export function ModelProviderSection({
           onConnectOpencode={() => setOpencodeLoginOpen(true)}
           onConnectDeepseek={() => setDeepseekLoginOpen(true)}
           onConnectOpenai={(method) => setOpenaiLoginMethod(method)}
+          onConnectAnthropic={() => setAnthropicLoginOpen(true)}
           onCreateFromTemplate={(templateId) => {
             return handleCreateProvider({ templateId });
           }}
@@ -1314,6 +1317,16 @@ export function ModelProviderSection({
         onOpenChange={(open) => {
           if (!open) setOpenaiLoginMethod(null);
         }}
+        onConnected={(providerId) => {
+          setTemplatePickerOpen(false);
+          void refreshProviderPanelAfterAuthChange({ refreshReason: "auth" }).finally(() => {
+            setSelectedNodeKey(createCustomProviderNodeKey(providerId));
+          });
+        }}
+      />
+      <AnthropicLoginDialog
+        open={anthropicLoginOpen}
+        onOpenChange={setAnthropicLoginOpen}
         onConnected={(providerId) => {
           setTemplatePickerOpen(false);
           void refreshProviderPanelAfterAuthChange({ refreshReason: "auth" }).finally(() => {
@@ -1532,6 +1545,209 @@ function OpencodeLoginDialog({
         <div className="flex justify-end">
           <Button type="button" variant="outline" size="sm" onClick={() => onOpenChange(false)}>
             {intl.formatMessage({ id: "settings.modelProvider.opencodeLogin.close" })}
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function AnthropicLoginDialog({
+  open,
+  onOpenChange,
+  onConnected,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onConnected: (providerId: string) => void;
+}) {
+  const { intl, locale } = useZCodeIntl();
+  const { providerSettingsService } = useServices();
+  const platform = usePlatform();
+  const [phase, setPhase] = useState<"idle" | "starting" | "pending" | "error">("idle");
+  const [authorizeUrl, setAuthorizeUrl] = useState<string | null>(null);
+  const [code, setCode] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const onConnectedRef = useRef(onConnected);
+  const onOpenChangeRef = useRef(onOpenChange);
+  onConnectedRef.current = onConnected;
+  onOpenChangeRef.current = onOpenChange;
+  const providerLocale = toZhOrEnLocale(locale);
+
+  const close = () => {
+    void providerSettingsService.cancelAnthropicLogin?.();
+    onOpenChange(false);
+  };
+
+  useEffect(() => {
+    if (!open) {
+      setPhase("idle");
+      setAuthorizeUrl(null);
+      setCode("");
+      setSubmitting(false);
+      setMessage(null);
+      return;
+    }
+    const beginLogin = providerSettingsService.beginAnthropicLogin;
+    if (!beginLogin) {
+      setPhase("error");
+      setMessage(intl.formatMessage({ id: "settings.modelProvider.anthropicAccount.unsupported" }));
+      return;
+    }
+    let cancelled = false;
+    setPhase("starting");
+    setAuthorizeUrl(null);
+    setCode("");
+    setMessage(null);
+    void (async () => {
+      try {
+        const result = await beginLogin({ force: false, locale: providerLocale });
+        if (cancelled) return;
+        if (result.status === "already-connected") {
+          const status = await providerSettingsService.getAnthropicAccountStatus?.();
+          const providerId = result.providerId ?? status?.providerId;
+          if (providerId) {
+            onConnectedRef.current(providerId);
+            onOpenChangeRef.current(false);
+          } else {
+            setPhase("error");
+            setMessage(
+              intl.formatMessage({ id: "settings.modelProvider.anthropicAccount.unsupported" }),
+            );
+          }
+          return;
+        }
+        if (!result.authorizeUrl) {
+          setPhase("error");
+          setMessage(
+            intl.formatMessage({ id: "settings.modelProvider.anthropicLogin.invalidResponse" }),
+          );
+          return;
+        }
+        setAuthorizeUrl(result.authorizeUrl);
+        setPhase("pending");
+        platform.openExternal(result.authorizeUrl);
+      } catch (error) {
+        if (cancelled) return;
+        logger.error("[ModelProviderSection] 启动 Anthropic 登录失败", error);
+        setPhase("error");
+        setMessage(
+          intl.formatMessage(
+            { id: "settings.modelProvider.anthropicLogin.error" },
+            { error: error instanceof Error ? error.message : String(error) },
+          ),
+        );
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [open, providerSettingsService, platform, intl, providerLocale]);
+
+  const submit = async () => {
+    const submitCode = providerSettingsService.submitAnthropicLoginCode;
+    const trimmed = code.trim();
+    if (!submitCode || !trimmed || submitting) return;
+    setSubmitting(true);
+    setMessage(null);
+    try {
+      const result = await submitCode(trimmed);
+      if (result.status === "success") {
+        onConnectedRef.current(result.providerId);
+        onOpenChangeRef.current(false);
+        return;
+      }
+      setMessage(
+        result.message ??
+          intl.formatMessage({ id: "settings.modelProvider.anthropicLogin.genericError" }),
+      );
+    } catch (error) {
+      logger.error("[ModelProviderSection] 提交 Anthropic 授权码失败", error);
+      setMessage(
+        intl.formatMessage(
+          { id: "settings.modelProvider.anthropicLogin.error" },
+          { error: error instanceof Error ? error.message : String(error) },
+        ),
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (next) onOpenChange(next);
+        else close();
+      }}
+    >
+      <DialogContent className="max-w-md">
+        <DialogTitle>
+          {intl.formatMessage({ id: "settings.modelProvider.anthropicLogin.title" })}
+        </DialogTitle>
+        <DialogDescription>
+          {intl.formatMessage({ id: "settings.modelProvider.anthropicLogin.description" })}
+        </DialogDescription>
+        {phase === "starting" ? (
+          <div className="flex items-center gap-2 text-ui-base text-foreground-subtle">
+            <LoaderCircleIcon className="size-4 animate-spin" aria-hidden="true" />
+            {intl.formatMessage({ id: "settings.modelProvider.anthropicLogin.starting" })}
+          </div>
+        ) : null}
+        {phase === "pending" && authorizeUrl ? (
+          <div className="space-y-3">
+            <p className="text-ui-sm text-foreground-subtle">
+              {intl.formatMessage({ id: "settings.modelProvider.anthropicLogin.waiting" })}
+            </p>
+            <Button type="button" size="sm" onClick={() => platform.openExternal(authorizeUrl)}>
+              <ExternalLinkIcon className="size-3.5" aria-hidden="true" />
+              {intl.formatMessage({ id: "settings.modelProvider.anthropicLogin.openBrowser" })}
+            </Button>
+            <div className="space-y-2">
+              <label
+                htmlFor="anthropic-login-code"
+                className="block text-ui-sm text-foreground-subtle"
+              >
+                {intl.formatMessage({ id: "settings.modelProvider.anthropicLogin.codeLabel" })}
+              </label>
+              <Input
+                id="anthropic-login-code"
+                type="text"
+                value={code}
+                placeholder={intl.formatMessage({
+                  id: "settings.modelProvider.anthropicLogin.codePlaceholder",
+                })}
+                onChange={(event) => setCode(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+                    void submit();
+                  }
+                }}
+              />
+              <Button
+                type="button"
+                size="sm"
+                disabled={submitting || code.trim().length === 0}
+                onClick={() => void submit()}
+              >
+                {submitting ? (
+                  <LoaderCircleIcon className="size-3.5 animate-spin" aria-hidden="true" />
+                ) : null}
+                {intl.formatMessage({ id: "settings.modelProvider.anthropicLogin.submit" })}
+              </Button>
+            </div>
+          </div>
+        ) : null}
+        {message ? (
+          <p role="alert" className="text-ui-base text-destructive">
+            {message}
+          </p>
+        ) : null}
+        <div className="flex justify-end">
+          <Button type="button" variant="outline" size="sm" onClick={close}>
+            {intl.formatMessage({ id: "settings.modelProvider.anthropicLogin.close" })}
           </Button>
         </div>
       </DialogContent>

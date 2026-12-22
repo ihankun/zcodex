@@ -18,6 +18,7 @@ export function createRefreshRuntimeHeadersBeforeModelAttempt(
       opencodeAccount?: true;
       deepseekAccount?: true;
       openaiAccount?: { readonly method: OpenaiAccountMethod };
+      anthropicAccount?: true;
       expectedAccountScope?: string;
       rejectedProjectTokenFingerprint?: string;
       attempt: number;
@@ -52,6 +53,7 @@ export function createRefreshRuntimeHeadersBeforeModelAttempt(
       opencodeAccount: attemptInput.opencodeAccount,
       deepseekAccount: attemptInput.deepseekAccount,
       openaiAccount: attemptInput.openaiAccount,
+      anthropicAccount: attemptInput.anthropicAccount,
       expectedAccountScope: attemptInput.expectedAccountScope,
       rejectedProjectTokenFingerprint: attemptInput.rejectedProjectTokenFingerprint,
       abortSignal: attemptInput.abortSignal ?? input.abortSignal,

@@ -504,6 +504,8 @@ export interface ProviderRuntimeHeadersPort {
     deepseekAccount?: true;
     /** OpenAI ChatGPT / Codex 账户登录 Provider 的请求期凭据；按方法选择 Host 凭据。 */
     openaiAccount?: { readonly method: OpenaiAccountMethod };
+    /** Anthropic Claude 账户浏览器 OAuth 登录 Provider 的请求期凭据。 */
+    anthropicAccount?: true;
     expectedAccountScope?: string;
     rejectedProjectTokenFingerprint?: string;
     abortSignal?: AbortSignal;

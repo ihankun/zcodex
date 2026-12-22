@@ -1,4 +1,5 @@
 import {
+  AnthropicAccountAccessConfig,
   DeepseekAccountAccessConfig,
   OpenaiAccountAccessConfig,
   OpencodeAccountAccessConfig,
@@ -101,7 +102,8 @@ export function createAccountProviderConfigResolver(
           (access?.type === "zhipu-account" ||
             access?.type === "opencode-account" ||
             access?.type === "deepseek-account" ||
-            access?.type === "openai-account") &&
+            access?.type === "openai-account" ||
+            access?.type === "anthropic-account") &&
           access.entitled === true,
         ...(unavailableReason === undefined ? {} : { unavailableReason }),
         ...(connection.current === undefined ? {} : { current: connection.current }),
@@ -181,7 +183,14 @@ export function resolveAccountProviderConfigs(
 
 type AccountAccessConfig = Extract<
   ProviderAccessConfig,
-  { readonly type: "zhipu-account" | "opencode-account" | "deepseek-account" | "openai-account" }
+  {
+    readonly type:
+      | "zhipu-account"
+      | "opencode-account"
+      | "deepseek-account"
+      | "openai-account"
+      | "anthropic-account";
+  }
 >;
 
 function isAccountAccess(
@@ -191,7 +200,8 @@ function isAccountAccess(
     access?.type === "zhipu-account" ||
     access?.type === "opencode-account" ||
     access?.type === "deepseek-account" ||
-    access?.type === "openai-account"
+    access?.type === "openai-account" ||
+    access?.type === "anthropic-account"
   );
 }
 
@@ -207,7 +217,9 @@ function createEntitlementOverlay(
           ? new DeepseekAccountAccessConfig({ entitled })
           : accessType === "openai-account"
             ? new OpenaiAccountAccessConfig({ entitled })
-            : new ZhipuAccountAccessConfig({ entitled }),
+            : accessType === "anthropic-account"
+              ? new AnthropicAccountAccessConfig({ entitled })
+              : new ZhipuAccountAccessConfig({ entitled }),
   });
 }
 

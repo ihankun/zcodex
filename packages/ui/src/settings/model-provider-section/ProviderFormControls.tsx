@@ -52,7 +52,8 @@ export function ModelRowInput({
   const managedAccount =
     providerAccess?.type === "opencode-account" ||
     providerAccess?.type === "deepseek-account" ||
-    providerAccess?.type === "openai-account";
+    providerAccess?.type === "openai-account" ||
+    providerAccess?.type === "anthropic-account";
   const [isTesting, setIsTesting] = useState(false);
   const [metadataDialogOpen, setMetadataDialogOpen] = useState(false);
   const [metadataSaving, setMetadataSaving] = useState(false);

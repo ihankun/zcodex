@@ -110,12 +110,30 @@ export const openaiAccountAccessDataSchema = z
   })
   .strict();
 
+/**
+ * Anthropic Claude 账户浏览器 OAuth 登录的 Provider。
+ * 与其它 Account 类型一样，entitled 只由 Account Overlay 写入运行时快照。
+ */
+export const completeAnthropicAccountAccessDataSchema = z
+  .object({
+    type: z.literal("anthropic-account"),
+    entitled: z.boolean(),
+  })
+  .strict();
+export const anthropicAccountAccessDataSchema = z
+  .object({
+    ...sparseShape(completeAnthropicAccountAccessDataSchema.shape),
+    type: completeAnthropicAccountAccessDataSchema.shape.type,
+  })
+  .strict();
+
 export const providerAccessDataSchema = z.discriminatedUnion("type", [
   apiKeyAccessDataSchema,
   zhipuAccountAccessDataSchema,
   opencodeAccountAccessDataSchema,
   deepseekAccountAccessDataSchema,
   openaiAccountAccessDataSchema,
+  anthropicAccountAccessDataSchema,
 ]);
 export const completeProviderAccessDataSchema = z.discriminatedUnion("type", [
   completeApiKeyAccessDataSchema,
@@ -123,6 +141,7 @@ export const completeProviderAccessDataSchema = z.discriminatedUnion("type", [
   completeOpencodeAccountAccessDataSchema,
   completeDeepseekAccountAccessDataSchema,
   completeOpenaiAccountAccessDataSchema,
+  completeAnthropicAccountAccessDataSchema,
 ]);
 
 export const completeProviderApiDataSchema = z

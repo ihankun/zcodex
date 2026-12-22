@@ -1066,6 +1066,251 @@ export function ProviderOpenaiAccountSection({
   );
 }
 
+/** Anthropic 账户区块：Claude 浏览器 OAuth 由 Host 交换授权码，卡片只展示状态和输入入口。 */
+export function ProviderAnthropicAccountSection({ providerId }: { providerId: string }) {
+  const { intl, locale } = useZCodeIntl();
+  const { providerSettingsService } = useServices();
+  const platform = usePlatform();
+  const [status, setStatus] = useState<{
+    connected: boolean;
+    availability: "available" | "unavailable";
+    unavailableReason?: string;
+    modelCount: number;
+  } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [login, setLogin] = useState<{ authorizeUrl: string } | null>(null);
+  const [code, setCode] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const providerLocale = locale.toLowerCase().startsWith("zh") ? "zh-CN" : "en-US";
+
+  const refreshStatus = useCallback(async () => {
+    const read = providerSettingsService.getAnthropicAccountStatus;
+    if (!read) return;
+    try {
+      setStatus(await read());
+    } catch (readError) {
+      logger.warn("[ProviderCardSections] 读取 Anthropic 账户状态失败", readError);
+    }
+  }, [providerSettingsService]);
+
+  useEffect(() => {
+    void refreshStatus();
+  }, [refreshStatus, providerId]);
+
+  useEffect(() => {
+    const subscription = providerSettingsService.onDidChange(() => {
+      void refreshStatus();
+    });
+    return () => subscription.dispose();
+  }, [providerSettingsService, refreshStatus]);
+
+  const startLogin = async () => {
+    const beginLogin = providerSettingsService.beginAnthropicLogin;
+    if (!beginLogin) {
+      setError(intl.formatMessage({ id: "settings.modelProvider.anthropicAccount.unsupported" }));
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await beginLogin({ force: true, locale: providerLocale });
+      if (result.status === "already-connected") {
+        await refreshStatus();
+        return;
+      }
+      if (!result.authorizeUrl) {
+        setError(
+          intl.formatMessage({ id: "settings.modelProvider.anthropicLogin.invalidResponse" }),
+        );
+        return;
+      }
+      setLogin({ authorizeUrl: result.authorizeUrl });
+      setCode("");
+      platform.openExternal(result.authorizeUrl);
+    } catch (loginError) {
+      logger.error("[ProviderCardSections] 启动 Anthropic 登录失败", loginError);
+      setError(
+        intl.formatMessage(
+          { id: "settings.modelProvider.anthropicLogin.error" },
+          { error: loginError instanceof Error ? loginError.message : String(loginError) },
+        ),
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const submitLogin = async () => {
+    const submit = providerSettingsService.submitAnthropicLoginCode;
+    const trimmed = code.trim();
+    if (!submit || !trimmed) return;
+    setSubmitting(true);
+    setError(null);
+    try {
+      const result = await submit(trimmed);
+      if (result.status === "success") {
+        setLogin(null);
+        setCode("");
+        await refreshStatus();
+        return;
+      }
+      setError(
+        result.message ??
+          intl.formatMessage({ id: "settings.modelProvider.anthropicLogin.genericError" }),
+      );
+    } catch (submitError) {
+      logger.error("[ProviderCardSections] 提交 Anthropic 授权码失败", submitError);
+      setError(
+        intl.formatMessage(
+          { id: "settings.modelProvider.anthropicLogin.error" },
+          { error: submitError instanceof Error ? submitError.message : String(submitError) },
+        ),
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const cancelLogin = async () => {
+    setLogin(null);
+    setCode("");
+    await providerSettingsService.cancelAnthropicLogin?.();
+  };
+
+  const logout = async () => {
+    const signOut = providerSettingsService.logoutAnthropicAccount;
+    if (!signOut) return;
+    setBusy(true);
+    setError(null);
+    try {
+      setStatus(await signOut());
+    } catch (logoutError) {
+      logger.error("[ProviderCardSections] 退出 Anthropic 登录失败", logoutError);
+      setError(
+        intl.formatMessage(
+          { id: "settings.modelProvider.anthropicAccount.logoutFailed" },
+          { error: logoutError instanceof Error ? logoutError.message : String(logoutError) },
+        ),
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const connected = status?.connected === true;
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <label className="shrink-0 whitespace-nowrap text-ui-base text-foreground-subtle">
+          {intl.formatMessage({ id: "settings.modelProvider.anthropicAccount.title" })}
+        </label>
+        <span className="flex min-w-0 items-center gap-1.5 text-ui-sm">
+          <span
+            className={`size-1.5 shrink-0 rounded-full ${connected ? "bg-success" : "bg-foreground-subtlest"}`}
+            aria-hidden="true"
+          />
+          <span className="truncate">
+            {connected
+              ? intl.formatMessage(
+                  { id: "settings.modelProvider.anthropicAccount.connected" },
+                  { count: String(status?.modelCount ?? 0) },
+                )
+              : intl.formatMessage({
+                  id: "settings.modelProvider.anthropicAccount.disconnected",
+                })}
+          </span>
+        </span>
+      </div>
+      {login ? (
+        <div className="space-y-2 rounded-lg border border-border bg-surface-muted px-3 py-2">
+          <p className="text-ui-sm text-foreground-subtle">
+            {intl.formatMessage({ id: "settings.modelProvider.anthropicLogin.waiting" })}
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <Input
+              type="text"
+              size="sm"
+              value={code}
+              placeholder={intl.formatMessage({
+                id: "settings.modelProvider.anthropicLogin.codePlaceholder",
+              })}
+              aria-label={intl.formatMessage({
+                id: "settings.modelProvider.anthropicLogin.codeLabel",
+              })}
+              onChange={(event) => setCode(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+                  void submitLogin();
+                }
+              }}
+            />
+            <Button
+              type="button"
+              size="sm"
+              disabled={submitting || code.trim().length === 0}
+              onClick={() => void submitLogin()}
+            >
+              {submitting ? (
+                <LoaderCircleIcon className="size-3.5 animate-spin" aria-hidden="true" />
+              ) : null}
+              {intl.formatMessage({ id: "settings.modelProvider.anthropicLogin.submit" })}
+            </Button>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => platform.openExternal(login.authorizeUrl)}
+            >
+              {intl.formatMessage({ id: "settings.modelProvider.anthropicLogin.openBrowser" })}
+            </Button>
+            <Button type="button" size="sm" variant="outline" onClick={() => void cancelLogin()}>
+              {intl.formatMessage({ id: "settings.modelProvider.anthropicLogin.close" })}
+            </Button>
+          </div>
+        </div>
+      ) : null}
+      {error ? (
+        <p role="alert" className="text-ui-sm text-destructive">
+          {error}
+        </p>
+      ) : null}
+      <div className="flex flex-wrap gap-2">
+        <Button
+          type="button"
+          size="sm"
+          variant={connected ? "outline" : "default"}
+          disabled={busy || login !== null}
+          onClick={() => void startLogin()}
+        >
+          {busy && !connected ? (
+            <LoaderCircleIcon className="size-3.5 animate-spin" aria-hidden="true" />
+          ) : null}
+          {intl.formatMessage({
+            id: connected
+              ? "settings.modelProvider.anthropicAccount.relogin"
+              : "settings.modelProvider.anthropicAccount.login",
+          })}
+        </Button>
+        {connected ? (
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            disabled={busy}
+            onClick={() => void logout()}
+          >
+            {intl.formatMessage({ id: "settings.modelProvider.anthropicAccount.logout" })}
+          </Button>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
 export function ProviderApiKeySection({
   apiKeyValue,
   apiKeyVisible,
@@ -1171,7 +1416,8 @@ export function ProviderModelsSection({
   const managedAccount =
     providerAccess?.type === "opencode-account" ||
     providerAccess?.type === "deepseek-account" ||
-    providerAccess?.type === "openai-account";
+    providerAccess?.type === "openai-account" ||
+    providerAccess?.type === "anthropic-account";
   const [addDialogOpen, setAddDialogOpen] = useState(false);
   const [addSaving, setAddSaving] = useState(false);
   const addSavingRef = useRef(false);

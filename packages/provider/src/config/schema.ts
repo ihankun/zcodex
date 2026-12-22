@@ -3,6 +3,7 @@ import { modelConfigDataSchema } from "@zcode/shared/model-config";
 import { providerConfigDataSchema } from "./provider-data-schema.js";
 import { ModelConfig, ModelConfigRules } from "./model-config.js";
 import {
+  AnthropicAccountAccessConfig,
   ApiKeyAccessConfig,
   DeepseekAccountAccessConfig,
   OpenaiAccountAccessConfig,
@@ -37,6 +38,7 @@ const accountProviderConfigSchema = providerConfigDataSchema
           "opencode-account",
           "deepseek-account",
           "openai-account",
+          "anthropic-account",
         ]),
         method: z
           .enum(["chatgpt-token-sharing", "chatgpt-browser", "chatgpt-headless"])
@@ -176,7 +178,9 @@ function createProviderConfig(config: z.infer<typeof providerConfigDataSchema>):
               ? new DeepseekAccountAccessConfig(config.access)
               : config.access.type === "openai-account"
                 ? new OpenaiAccountAccessConfig(config.access)
-                : new ApiKeyAccessConfig(config.access),
+                : config.access.type === "anthropic-account"
+                  ? new AnthropicAccountAccessConfig(config.access)
+                  : new ApiKeyAccessConfig(config.access),
     api: config.api == null ? config.api : new ProviderApiConfig(config.api),
   });
 }

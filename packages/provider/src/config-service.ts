@@ -841,6 +841,11 @@ function normalizeRenamedProviderLabels(providers: ProviderConfigMap): ProviderC
       from: ["OpenAI"],
       to: "OpenAI API",
     },
+    {
+      templateId: "anthropic",
+      from: ["Anthropic"],
+      to: "Anthropic API",
+    },
   ];
   return new ProviderConfigMap(
     providers.rules().map((rule) => {

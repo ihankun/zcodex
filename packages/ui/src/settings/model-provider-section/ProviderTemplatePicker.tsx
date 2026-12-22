@@ -65,7 +65,7 @@ function compareVendorGroups(a: ProviderTemplateVendorGroup, b: ProviderTemplate
 
 function resolveTemplateAccountKind(
   template: ProviderTemplate,
-): "opencode" | "deepseek" | "openai" | null {
+): "opencode" | "deepseek" | "openai" | "anthropic" | null {
   const accessType = template.config.access?.type;
   return accessType === "opencode-account"
     ? "opencode"
@@ -73,7 +73,9 @@ function resolveTemplateAccountKind(
       ? "deepseek"
       : accessType === "openai-account"
         ? "openai"
-        : null;
+        : accessType === "anthropic-account"
+          ? "anthropic"
+          : null;
 }
 
 function resolveTemplateOpenaiMethod(template: ProviderTemplate): OpenaiAccountMethod | null {
@@ -234,6 +236,7 @@ export function ProviderTemplatePicker({
   onConnectOpencode,
   onConnectDeepseek,
   onConnectOpenai,
+  onConnectAnthropic,
   creating,
 }: {
   templates: ProviderSettingsView["providerTemplates"];
@@ -248,6 +251,8 @@ export function ProviderTemplatePicker({
   onConnectDeepseek?: (templateId: string) => void;
   /** OpenAI ChatGPT / Codex 登录模板：按方法打开对应授权流程。 */
   onConnectOpenai?: (method: OpenaiAccountMethod, templateId: string) => void;
+  /** Anthropic Claude 浏览器 OAuth 登录模板：先授权，成功后再创建 Provider。 */
+  onConnectAnthropic?: (templateId: string) => void;
   creating: boolean;
 }) {
   const { intl, locale } = useZCodeIntl();
@@ -300,6 +305,9 @@ export function ProviderTemplatePicker({
             ? intl.formatMessage({ id: "settings.modelProvider.openaiAccount.codexDeviceLogin" })
             : undefined;
     }
+    if (accountKind === "anthropic") {
+      return intl.formatMessage({ id: "settings.modelProvider.anthropicAccount.browserLogin" });
+    }
     return undefined;
   };
   const createWithFeedback = async (create: () => Promise<void>) => {
@@ -339,6 +347,10 @@ export function ProviderTemplatePicker({
         onConnectOpenai(method, template.templateId);
         return;
       }
+    }
+    if (accountKind === "anthropic" && onConnectAnthropic) {
+      onConnectAnthropic(template.templateId);
+      return;
     }
     void createWithFeedback(() => onCreateFromTemplate(template.templateId));
   };

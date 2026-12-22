@@ -1,4 +1,5 @@
 import {
+  AnthropicAccountAccessConfig,
   DeepseekAccountAccessConfig,
   OpenaiAccountAccessConfig,
   OpencodeAccountAccessConfig,
@@ -78,6 +79,16 @@ export function createFailClosedAccountProviderConfigSnapshot(
             providerId,
             new ProviderConfig({
               access: new OpenaiAccountAccessConfig({ entitled: false }),
+            }),
+          ] as const,
+        ];
+      }
+      if (access?.type === "anthropic-account") {
+        return [
+          [
+            providerId,
+            new ProviderConfig({
+              access: new AnthropicAccountAccessConfig({ entitled: false }),
             }),
           ] as const,
         ];

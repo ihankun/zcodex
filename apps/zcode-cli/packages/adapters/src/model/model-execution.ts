@@ -350,17 +350,27 @@ export class AiSdkModelExecution {
 
       case "anthropic": {
         const headerOnlyAccount = providerConfig.access?.type === "deepseek-account";
+        const bearerAccount = providerConfig.access?.type === "anthropic-account";
         const provider = createAnthropic({
-          // DeepSeek 账户 token 只走 x-dsh-auth-token；SDK 需要一个非空 key 才构造 factory，
-          // 真正的 x-api-key/Authorization 会在 fetch 边界被移除。
-          apiKey: headerOnlyAccount ? "deepseek-account" : apiKey,
+          // DeepSeek 账户 token 只走 x-dsh-auth-token；Anthropic OAuth 走请求期注入的
+          // Authorization + anthropic-beta。SDK 需要一个非空 key 才构造 factory，
+          // 真正的 x-api-key 会在 fetch 边界被移除。
+          apiKey: headerOnlyAccount
+            ? "deepseek-account"
+            : bearerAccount
+              ? "anthropic-account"
+              : apiKey,
           baseURL: normalizeAnthropicBaseURL(providerConfig.baseURL),
           fetch: headerOnlyAccount
             ? createAnthropicHeaderOnlyFetch(createAnthropicCompatFetch(optionFetch))
-            : createAnthropicCompatFetch(optionFetch),
+            : bearerAccount
+              ? createAnthropicOAuthFetch(createAnthropicCompatFetch(optionFetch))
+              : createAnthropicCompatFetch(optionFetch),
           headers: headerOnlyAccount
             ? withoutAnthropicSdkAuthHeaders(headers)
-            : withAnthropicAuthorizationHeader(apiKey, headers),
+            : bearerAccount
+              ? headers
+              : withAnthropicAuthorizationHeader(apiKey, headers),
         });
         return provider as LanguageModelFactory;
       }
@@ -510,7 +520,8 @@ function applyModelRequestAuth(
   // 账号动态身份头必须先清理静态认证头，避免 SDK 优先使用旧凭据。
   const headers =
     providerConfig.access.type === "zhipu-account" ||
-    providerConfig.access.type === "openai-account"
+    providerConfig.access.type === "openai-account" ||
+    providerConfig.access.type === "anthropic-account"
       ? withoutModelAuthHeaders(staticHeaders)
       : staticHeaders;
   return {
@@ -554,6 +565,15 @@ function createAnthropicHeaderOnlyFetch(fetchImpl: ProviderFetch): ProviderFetch
     const request = new Request(input, init);
     request.headers.delete("x-api-key");
     request.headers.delete("authorization");
+    return fetchImpl(request);
+  };
+}
+
+/** Anthropic OAuth 使用请求期注入的 Bearer Authorization；只移除 SDK 追加的 x-api-key。 */
+function createAnthropicOAuthFetch(fetchImpl: ProviderFetch): ProviderFetch {
+  return async (input, init) => {
+    const request = new Request(input, init);
+    request.headers.delete("x-api-key");
     return fetchImpl(request);
   };
 }

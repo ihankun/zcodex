@@ -22,9 +22,13 @@ import {
 import {
   createModelSelectionService,
   createProviderSettingsService,
+  type AnthropicAccountStatusView,
+  type AnthropicLoginBeginView,
+  type AnthropicLoginSubmitView,
   type DeepseekAccountStatusView,
   type DeepseekLoginBeginView,
   type DeepseekLoginPollView,
+  type IAnthropicAccountControl,
   type IDeepseekAccountControl,
   type IModelSelectionService,
   type IOpenaiAccountControl,
@@ -46,6 +50,7 @@ import {
 } from "./opencodeAccountService.js";
 import type { DeepseekAccountService } from "./deepseekAccountService.js";
 import type { OpenaiAccountService } from "./openaiAccountService.js";
+import type { AnthropicAccountService } from "./anthropicAccountService.js";
 import type { OpenaiAccountMethod } from "@zcode/shared";
 import { createServiceLogger } from "#src/logger/serviceLogger.js";
 
@@ -57,6 +62,7 @@ export interface ProviderRuntimeOptions extends ProviderConfigRuntimeOptions {
   readonly opencodeAccount?: OpencodeAccountService;
   readonly deepseekAccount?: DeepseekAccountService;
   readonly openaiAccount?: OpenaiAccountService;
+  readonly anthropicAccount?: AnthropicAccountService;
 }
 
 export interface ProviderRuntimeDependencies {
@@ -67,6 +73,7 @@ export interface ProviderRuntimeDependencies {
   readonly opencodeAccount?: OpencodeAccountService;
   readonly deepseekAccount?: DeepseekAccountService;
   readonly openaiAccount?: OpenaiAccountService;
+  readonly anthropicAccount?: AnthropicAccountService;
   readonly modelSelectionConfiguredDefaultSource?: ModelSelectionConfiguredDefaultSource;
   readonly disposeModelSelectionConfiguredDefaultSource?: () => void;
 }
@@ -105,6 +112,7 @@ export class ProviderRuntime {
   readonly #disposeOpencodeAccountChange?: () => void;
   readonly #disposeDeepseekAccountChange?: () => void;
   readonly #disposeOpenaiAccountChange?: () => void;
+  readonly #disposeAnthropicAccountChange?: () => void;
   #startPromise: ReturnType<ProviderRegistryService["start"]> | null = null;
   #disposed = false;
 
@@ -173,6 +181,18 @@ export class ProviderRuntime {
         // 刷新失败由 AccountProviderService 的 last-known-good 与错误事件处理。
       });
     });
+    const anthropicAccountControl = dependencies.anthropicAccount
+      ? createAnthropicAccountControl({
+          account: dependencies.anthropicAccount,
+          facade: settingsFacade,
+          refreshAccountSource: () => accountSource.refresh?.("anthropic-account"),
+        })
+      : undefined;
+    this.#disposeAnthropicAccountChange = dependencies.anthropicAccount?.onDidChange(() => {
+      void Promise.resolve(accountSource.refresh?.("anthropic-account")).catch(() => {
+        // 刷新失败由 AccountProviderService 的 last-known-good 与错误事件处理。
+      });
+    });
     this.providerSettings = createProviderSettingsService(
       settingsFacade,
       ensureReady,
@@ -180,6 +200,7 @@ export class ProviderRuntime {
       opencodeAccountControl,
       deepseekAccountControl,
       openaiAccountControl,
+      anthropicAccountControl,
     );
     this.#modelSelectionRuntime = createModelSelectionService(
       createNodeModelSelectionFacade(this.registryService),
@@ -207,6 +228,7 @@ export class ProviderRuntime {
     this.#disposeOpencodeAccountChange?.();
     this.#disposeDeepseekAccountChange?.();
     this.#disposeOpenaiAccountChange?.();
+    this.#disposeAnthropicAccountChange?.();
     this.#modelSelectionRuntime.dispose();
     this.registryService.dispose();
     this.#disposeAccountSource?.();
@@ -595,6 +617,92 @@ function createOpenaiAccountControl(input: {
       await input.account.logout(method);
       await input.refreshAccountSource();
       return status(method);
+    },
+    async cancel(): Promise<void> {
+      await input.account.cancelLogin();
+    },
+  };
+}
+
+const ANTHROPIC_ACCOUNT_TEMPLATE_ID = "anthropic-account";
+
+/** Anthropic Claude 浏览器 OAuth 登录编排；token 与授权码交换都留在 Host。 */
+function createAnthropicAccountControl(input: {
+  readonly account: AnthropicAccountService;
+  readonly facade: ProviderSettingsFacade;
+  readonly refreshAccountSource: () => Promise<unknown> | unknown;
+}): IAnthropicAccountControl {
+  let preferredLocale: "zh-CN" | "en-US" = "en-US";
+
+  const findProvider = (view: ProviderSettingsView) =>
+    view.providers.find((provider) => provider.templateId === ANTHROPIC_ACCOUNT_TEMPLATE_ID);
+
+  const ensureProvider = async (): Promise<{
+    providerId: ProviderId;
+    modelCount: number;
+  }> => {
+    const view = input.facade.getView();
+    const existing = findProvider(view);
+    if (existing) {
+      return { providerId: existing.providerId, modelCount: existing.models.length };
+    }
+    const created = await input.facade.createPersonalProvider({
+      templateId: ANTHROPIC_ACCOUNT_TEMPLATE_ID,
+      locale: preferredLocale,
+      initialConfig: { access: { type: "anthropic-account" } },
+    });
+    await input.refreshAccountSource();
+    const next = input.facade.getView();
+    const provider = next.providers.find(
+      (candidate) => candidate.providerId === created.providerId,
+    );
+    return { providerId: created.providerId, modelCount: provider?.models.length ?? 0 };
+  };
+
+  const status = async (): Promise<AnthropicAccountStatusView> => {
+    const [accountStatus, view] = await Promise.all([
+      input.account.getStatus(),
+      Promise.resolve(input.facade.getView()),
+    ]);
+    const provider = findProvider(view);
+    return {
+      connected: accountStatus.connected,
+      availability: accountStatus.availability,
+      ...(accountStatus.unavailableReason
+        ? { unavailableReason: accountStatus.unavailableReason }
+        : {}),
+      ...(provider ? { providerId: provider.providerId } : {}),
+      modelCount: provider?.models.length ?? 0,
+    };
+  };
+
+  return {
+    async begin(options = {}): Promise<AnthropicLoginBeginView> {
+      if (options.locale) preferredLocale = options.locale;
+      const result = await input.account.beginLogin({ force: options.force });
+      if (result.status === "already-connected") {
+        const ensured = await ensureProvider();
+        await input.refreshAccountSource();
+        return { status: "already-connected", providerId: ensured.providerId };
+      }
+      return {
+        status: "pending",
+        authorizeUrl: result.authorizeUrl,
+        expiresAt: result.expiresAt,
+      };
+    },
+    async submit(code: string): Promise<AnthropicLoginSubmitView> {
+      const result = await input.account.submitLoginCode(code);
+      if (result.status !== "success") return result;
+      const ensured = await ensureProvider();
+      await input.refreshAccountSource();
+      return { status: "success", ...ensured };
+    },
+    status,
+    async logout(): Promise<AnthropicAccountStatusView> {
+      await input.account.logout();
+      await input.refreshAccountSource();
+      return status();
     },
     async cancel(): Promise<void> {
       await input.account.cancelLogin();

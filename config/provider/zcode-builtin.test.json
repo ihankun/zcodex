@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "revision": 57,
+  "revision": 58,
   "config": {
     "providerConfigRules": {
       "templateRules": [
@@ -817,13 +817,43 @@
         {
           "templateId": "anthropic",
           "templateNameMap": {
-            "zh-CN": "Anthropic",
-            "en-US": "Anthropic"
+            "zh-CN": "Anthropic API",
+            "en-US": "Anthropic API"
           },
           "config": {
             "access": {
               "type": "api-key",
               "apiKeyManagementUrl": "https://console.anthropic.com/settings/keys"
+            },
+            "api": {
+              "type": "anthropic-messages",
+              "baseUrl": "https://api.anthropic.com/v1"
+            },
+            "builtinModelIds": [
+              "claude-fable-5-1",
+              "claude-opus-5-5",
+              "claude-sonnet-5-5",
+              "claude-haiku-5-5",
+              "claude-fable-5",
+              "claude-opus-5",
+              "claude-sonnet-5",
+              "claude-haiku-4-5-20251001"
+            ],
+            "logo": {
+              "type": "builtin",
+              "key": "anthropic"
+            }
+          }
+        },
+        {
+          "templateId": "anthropic-account",
+          "templateNameMap": {
+            "zh-CN": "Anthropic",
+            "en-US": "Anthropic"
+          },
+          "config": {
+            "access": {
+              "type": "anthropic-account"
             },
             "api": {
               "type": "anthropic-messages",
@@ -7578,6 +7608,95 @@
         },
         {
           "templateId": "anthropic",
+          "modelId": "claude-haiku-5-5",
+          "config": {
+            "enabled": true,
+            "properties": {
+              "inputFormat": {
+                "supportsImage": true,
+                "supportsPdf": true
+              },
+              "supportsJsonSchemaOutput": true,
+              "supportsNativeWebSearch": false
+            },
+            "optionSpecs": {
+              "reasoningLevel": {
+                "values": ["low", "medium", "high", "xhigh", "max"],
+                "map": "{\n  \"thinking\": {\n    \"type\": \"adaptive\"\n  },\n  \"output_config\": {\n    \"effort\": reasoningLevel\n  }\n}"
+              },
+              "maxOutputTokens": {
+                "map": "{\"max_tokens\": maxOutputTokens}"
+              }
+            }
+          }
+        },
+        {
+          "templateId": "anthropic-account",
+          "modelId": "claude-fable-5",
+          "config": {
+            "enabled": false
+          }
+        },
+        {
+          "templateId": "anthropic-account",
+          "modelId": "claude-opus-5",
+          "config": {
+            "enabled": false
+          }
+        },
+        {
+          "templateId": "anthropic-account",
+          "modelId": "claude-sonnet-5",
+          "config": {
+            "enabled": false
+          }
+        },
+        {
+          "templateId": "anthropic-account",
+          "modelId": "claude-haiku-4-5-20251001",
+          "config": {
+            "enabled": false
+          }
+        },
+        {
+          "templateId": "anthropic-account",
+          "modelId": "claude-fable-5-1",
+          "config": {
+            "enabled": true
+          }
+        },
+        {
+          "templateId": "anthropic-account",
+          "modelId": "claude-opus-5-5",
+          "config": {
+            "enabled": true,
+            "properties": {
+              "supportsNativeWebSearch": false
+            },
+            "optionSpecs": {
+              "maxOutputTokens": {
+                "map": "{\"max_tokens\": maxOutputTokens}"
+              }
+            }
+          }
+        },
+        {
+          "templateId": "anthropic-account",
+          "modelId": "claude-sonnet-5-5",
+          "config": {
+            "enabled": true,
+            "properties": {
+              "supportsNativeWebSearch": false
+            },
+            "optionSpecs": {
+              "maxOutputTokens": {
+                "map": "{\"max_tokens\": maxOutputTokens}"
+              }
+            }
+          }
+        },
+        {
+          "templateId": "anthropic-account",
           "modelId": "claude-haiku-5-5",
           "config": {
             "enabled": true,

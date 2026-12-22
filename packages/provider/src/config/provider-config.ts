@@ -7,6 +7,7 @@ import {
   completeOpencodeAccountAccessDataSchema,
   completeDeepseekAccountAccessDataSchema,
   completeOpenaiAccountAccessDataSchema,
+  completeAnthropicAccountAccessDataSchema,
   openaiAccountMethodDataSchema,
   completeProviderApiDataSchema,
   completeProviderConfigDataSchema,
@@ -20,6 +21,7 @@ import {
   type opencodeAccountAccessDataSchema,
   type deepseekAccountAccessDataSchema,
   type openaiAccountAccessDataSchema,
+  type anthropicAccountAccessDataSchema,
   type providerAccessDataSchema,
   type providerApiDataSchema,
   type providerConfigDataSchema,
@@ -236,12 +238,54 @@ export class OpenaiAccountAccessConfig extends ConfigOverlay<OpenaiAccountAccess
   }
 }
 
+export type AnthropicAccountAccessConfigInput = Omit<
+  AnthropicAccountAccessConfigObject,
+  "type"
+>;
+
+export type AnthropicAccountAccessConfigObject = Readonly<
+  z.infer<typeof anthropicAccountAccessDataSchema>
+>;
+
+/**
+ * Anthropic Claude 账户浏览器 OAuth 登录。entitled 只由 Account Overlay 写入运行时快照，
+ * 不保存到用户配置；配置文件里只有 type。
+ */
+export class AnthropicAccountAccessConfig extends ConfigOverlay<AnthropicAccountAccessConfig> {
+  readonly type = "anthropic-account" as const;
+  readonly entitled?: AnthropicAccountAccessConfigInput["entitled"];
+
+  constructor(input: AnthropicAccountAccessConfigInput = {}) {
+    super();
+    this.entitled = input.entitled;
+    Object.freeze(this);
+  }
+
+  overlay(next: AnthropicAccountAccessConfig): AnthropicAccountAccessConfig {
+    return new AnthropicAccountAccessConfig({
+      entitled: this.overlayValue(this.entitled, next.entitled),
+    });
+  }
+
+  validateComplete(path: readonly string[] = []): readonly ConfigValidationIssue[] {
+    return validateConfigSchema(completeAnthropicAccountAccessDataSchema, this.toJSON(), path);
+  }
+
+  toJSON(): AnthropicAccountAccessConfigObject {
+    return {
+      type: this.type,
+      ...objectWithoutUndefined({ entitled: this.entitled }),
+    };
+  }
+}
+
 export type ProviderAccessConfig =
   | ApiKeyAccessConfig
   | ZhipuAccountAccessConfig
   | OpencodeAccountAccessConfig
   | DeepseekAccountAccessConfig
-  | OpenaiAccountAccessConfig;
+  | OpenaiAccountAccessConfig
+  | AnthropicAccountAccessConfig;
 
 export type ProviderAccessConfigObject = Readonly<z.infer<typeof providerAccessDataSchema>>;
 
@@ -641,6 +685,8 @@ function overlayProviderAccess(
       return current.overlay(next as DeepseekAccountAccessConfig);
     case "openai-account":
       return current.overlay(next as OpenaiAccountAccessConfig);
+    case "anthropic-account":
+      return current.overlay(next as AnthropicAccountAccessConfig);
   }
 }
 

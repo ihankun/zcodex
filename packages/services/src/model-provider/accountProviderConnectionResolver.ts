@@ -89,6 +89,13 @@ export interface AccountProviderConnectionResolverOptions {
       readonly email?: string;
     }>;
   };
+  /** Anthropic Claude 浏览器 OAuth 登录 Provider 的账号事实；未装配时 fail-closed。 */
+  readonly anthropicAccount?: {
+    getStatus(): Promise<{
+      readonly availability: "available" | "unavailable";
+      readonly unavailableReason?: AccountProviderUnavailableReason;
+    }>;
+  };
 }
 
 export interface CodingPlanFamilyAvailabilityResolverOptions {
@@ -425,6 +432,29 @@ export function createAccountProviderConnectionResolver(
               : {}),
             current: true,
           });
+          continue;
+        }
+        connections.push({
+          providerId,
+          status: "unavailable",
+          unavailableReason: status.unavailableReason ?? "not-authenticated",
+        });
+      }
+    }
+
+    // Anthropic Claude 浏览器 OAuth 账户同样只看 Host token；失效时撤回模型。
+    const anthropicProviders = configuredProviders
+      .entries()
+      .filter(([, config]) => config.access?.type === "anthropic-account");
+    if (anthropicProviders.length > 0) {
+      const status = await options.anthropicAccount?.getStatus();
+      for (const [providerId] of anthropicProviders) {
+        if (!status) {
+          connections.push({ providerId, status: "unknown" });
+          continue;
+        }
+        if (status.availability === "available") {
+          connections.push({ providerId, status: "available", current: true });
           continue;
         }
         connections.push({
