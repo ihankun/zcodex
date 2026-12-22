@@ -112,6 +112,14 @@ export interface AccountProviderConnectionResolverOptions {
       readonly email?: string;
     }>;
   };
+  /** 独立外部账号 Provider（OAuth/设备码/外部 CLI/密钥）的账号事实；按 Provider 标识查询。 */
+  readonly externalAccount?: {
+    getStatus(provider: string): Promise<{
+      readonly availability: "available" | "unavailable" | "unknown";
+      readonly unavailableReason?: AccountProviderUnavailableReason;
+      readonly connectionKey?: string;
+    }>;
+  };
 }
 
 export interface CodingPlanFamilyAvailabilityResolverOptions {
@@ -525,6 +533,49 @@ export function createAccountProviderConnectionResolver(
             providerId,
             status: "available",
             ...(status.email ? { connectionKey: status.email } : {}),
+            current: true,
+          });
+          continue;
+        }
+        connections.push({
+          providerId,
+          status: "unavailable",
+          unavailableReason: status.unavailableReason ?? "not-authenticated",
+        });
+      }
+    }
+
+    // 独立外部账号 Provider 按 provider 标识查询同一份 Host 凭据/密钥事实。
+    const externalAccountProviders = configuredProviders
+      .entries()
+      .filter(
+        (entry): entry is [string, (typeof entry)[1] & { access: { provider: string } }] =>
+          entry[1].access?.type === "external-account" &&
+          typeof entry[1].access.provider === "string",
+      );
+    if (externalAccountProviders.length > 0) {
+      const statusByProvider = new Map<
+        string,
+        Awaited<ReturnType<NonNullable<typeof options.externalAccount>["getStatus"]>>
+      >();
+      for (const [providerId, config] of externalAccountProviders) {
+        const providerKey = config.access.provider;
+        let status = statusByProvider.get(providerKey);
+        if (!status) {
+          status = (await options.externalAccount?.getStatus(providerKey)) ?? {
+            availability: "unknown" as const,
+          };
+          statusByProvider.set(providerKey, status);
+        }
+        if (status.availability === "unknown") {
+          connections.push({ providerId, status: "unknown" });
+          continue;
+        }
+        if (status.availability === "available") {
+          connections.push({
+            providerId,
+            status: "available",
+            ...(status.connectionKey ? { connectionKey: status.connectionKey } : {}),
             current: true,
           });
           continue;

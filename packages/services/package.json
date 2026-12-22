@@ -18,6 +18,7 @@
   },
   "dependencies": {
     "@agentclientprotocol/sdk": "^0.21.1",
+    "@aws-sdk/credential-providers": "3.1195.0",
     "@larksuiteoapi/node-sdk": "1.64.0",
     "@zcode/provider": "workspace:*",
     "@zcode/provider-node": "workspace:*",

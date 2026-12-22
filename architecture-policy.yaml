@@ -2785,3 +2785,24 @@ exceptions:
     paths:
       - packages/ui/src/settings/model-provider-section/providerPresets.ts
     reason: 自定义供应商预设表是从 opencodex models.dev 纯 API Key 供应商目录迁移的静态数据（docs/specs/custom-provider-provider-presets.md）；只被自定义 Provider 连接表单读取，不改变状态所有权或依赖方向。接管整个 ui 未受管模块不在本次范围内。
+  - id: external-account-providers-new-files
+    rule: unmanaged-new-file
+    paths:
+      - packages/services/src/model-provider/externalAccountTypes.ts
+      - packages/services/src/model-provider/externalAccountShared.ts
+      - packages/services/src/model-provider/externalAccountService.ts
+      - packages/services/src/model-provider/externalAccountOAuthAdapters.ts
+      - packages/services/src/model-provider/externalAccountCloudAdapters.ts
+      - packages/services/src/model-provider/externalAccountCatalog.ts
+      - packages/ui/src/settings/model-provider-section/externalAccountUi.ts
+    reason: 独立外部账号供应商（docs/specs/external-account-providers.md）的 Host 凭据/OAuth/外部 CLI 编排与通用 UI 表单需要独立模块边界；只被既有 Provider Runtime/Facade/设置页调用，不改变现有状态所有权与依赖方向。接管整个 services/ui 未受管模块不在本次范围内。
+  - id: external-account-oauth-adapters-size
+    rule: max-file-lines
+    paths:
+      - packages/services/src/model-provider/externalAccountOAuthAdapters.ts
+    reason: xAI/Poe/DigitalOcean/GitLab/Snowflake/LiteLLM 六种 OAuth/设备码交换共享 pending 与 refresh 边界，保留同一边界避免拆散回调时序。
+  - id: external-account-oauth-adapters-disable
+    rule: disable-count
+    paths:
+      - packages/services/src/model-provider/externalAccountOAuthAdapters.ts
+    reason: 保留六种 OAuth 适配器在同一凭据边界内，并以单文件行数抑制维持既有 lint 规则。

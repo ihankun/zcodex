@@ -9,6 +9,7 @@ import {
   anthropicAccountAccessDataSchema,
   githubCopilotAccountAccessDataSchema,
   googleAiPlanAccountAccessDataSchema,
+  externalAccountAccessDataSchema,
   opencodeAccountAccessDataSchema,
   personalProviderApiDataSchema,
   providerConfigDataSchema,
@@ -114,6 +115,7 @@ export const providerTemplateConfigRuleSchema = providerTemplateDataSchema.exten
           anthropicAccountAccessDataSchema,
           githubCopilotAccountAccessDataSchema,
           googleAiPlanAccountAccessDataSchema,
+          externalAccountAccessDataSchema,
         ])
         .nullable()
         .optional(),

@@ -29,7 +29,11 @@ import {
   type DeepseekAccountStatusView,
   type DeepseekLoginBeginView,
   type DeepseekLoginPollView,
+  type ExternalAccountStatusView,
+  type ExternalAccountLoginBeginView,
+  type ExternalAccountLoginPollView,
   type IAnthropicAccountControl,
+  type IExternalAccountControl,
   type IGithubCopilotAccountControl,
   type IGoogleAiPlanAccountControl,
   type IDeepseekAccountControl,
@@ -66,6 +70,7 @@ import {
   type GithubCopilotModel,
 } from "./githubCopilotAccountService.js";
 import type { GoogleAiPlanAccountService } from "./googleAiPlanAccountService.js";
+import type { ExternalAccountProviderKey, ExternalAccountService } from "./externalAccountShared.js";
 import type { OpenaiAccountMethod } from "@zcode/shared";
 import { createServiceLogger } from "#src/logger/serviceLogger.js";
 
@@ -80,6 +85,7 @@ export interface ProviderRuntimeOptions extends ProviderConfigRuntimeOptions {
   readonly anthropicAccount?: AnthropicAccountService;
   readonly githubCopilotAccount?: GithubCopilotAccountService;
   readonly googleAiPlanAccount?: GoogleAiPlanAccountService;
+  readonly externalAccount?: ExternalAccountService;
 }
 
 export interface ProviderRuntimeDependencies {
@@ -93,6 +99,7 @@ export interface ProviderRuntimeDependencies {
   readonly anthropicAccount?: AnthropicAccountService;
   readonly githubCopilotAccount?: GithubCopilotAccountService;
   readonly googleAiPlanAccount?: GoogleAiPlanAccountService;
+  readonly externalAccount?: ExternalAccountService;
   readonly modelSelectionConfiguredDefaultSource?: ModelSelectionConfiguredDefaultSource;
   readonly disposeModelSelectionConfiguredDefaultSource?: () => void;
 }
@@ -134,6 +141,7 @@ export class ProviderRuntime {
   readonly #disposeAnthropicAccountChange?: () => void;
   readonly #disposeGithubCopilotAccountChange?: () => void;
   readonly #disposeGoogleAiPlanAccountChange?: () => void;
+  readonly #disposeExternalAccountChange?: () => void;
   #startPromise: ReturnType<ProviderRegistryService["start"]> | null = null;
   #disposed = false;
 
@@ -238,6 +246,18 @@ export class ProviderRuntime {
         // 刷新失败由 AccountProviderService 的 last-known-good 与错误事件处理。
       });
     });
+    const externalAccountControl = dependencies.externalAccount
+      ? createExternalAccountControl({
+          account: dependencies.externalAccount,
+          facade: settingsFacade,
+          refreshAccountSource: () => accountSource.refresh?.("external-account"),
+        })
+      : undefined;
+    this.#disposeExternalAccountChange = dependencies.externalAccount?.onDidChange(() => {
+      void Promise.resolve(accountSource.refresh?.("external-account")).catch(() => {
+        // 刷新失败由 AccountProviderService 的 last-known-good 与错误事件处理。
+      });
+    });
     this.providerSettings = createProviderSettingsService(
       settingsFacade,
       ensureReady,
@@ -248,6 +268,7 @@ export class ProviderRuntime {
       anthropicAccountControl,
       githubCopilotAccountControl,
       googleAiPlanAccountControl,
+      externalAccountControl,
     );
     this.#modelSelectionRuntime = createModelSelectionService(
       createNodeModelSelectionFacade(this.registryService),
@@ -278,6 +299,7 @@ export class ProviderRuntime {
     this.#disposeAnthropicAccountChange?.();
     this.#disposeGithubCopilotAccountChange?.();
     this.#disposeGoogleAiPlanAccountChange?.();
+    this.#disposeExternalAccountChange?.();
     this.#modelSelectionRuntime.dispose();
     this.registryService.dispose();
     this.#disposeAccountSource?.();
@@ -1048,6 +1070,147 @@ function createGoogleAiPlanAccountControl(input: {
     },
     async cancel(): Promise<void> {
       await input.account.cancelLogin();
+    },
+  };
+}
+
+const EXTERNAL_ACCOUNT_BINDINGS: Readonly<
+  Record<ExternalAccountProviderKey, { readonly templateId: string; readonly providerName: string }>
+> = {
+  "xai-supergrok": { templateId: "xai-supergrok", providerName: "xAI SuperGrok" },
+  poe: { templateId: "poe-account", providerName: "Poe" },
+  digitalocean: { templateId: "digitalocean-account", providerName: "DigitalOcean" },
+  "gitlab-duo": { templateId: "gitlab-duo-account", providerName: "GitLab Duo" },
+  "snowflake-cortex": { templateId: "snowflake-cortex-account", providerName: "Snowflake Cortex" },
+  azure: { templateId: "azure-account", providerName: "Azure" },
+  "google-vertex": { templateId: "google-vertex-account", providerName: "Google Vertex AI" },
+  "amazon-bedrock": { templateId: "amazon-bedrock-account", providerName: "Amazon Bedrock" },
+  litellm: { templateId: "litellm-account", providerName: "LiteLLM" },
+  "claude-agent": { templateId: "claude-agent-account", providerName: "Claude Agent" },
+};
+
+function createExternalAccountControl(input: {
+  readonly account: ExternalAccountService;
+  readonly facade: ProviderSettingsFacade;
+  readonly refreshAccountSource: () => Promise<unknown> | unknown;
+}): IExternalAccountControl {
+  let preferredLocale: "zh-CN" | "en-US" = "en-US";
+
+  const bindingFor = (provider: ExternalAccountProviderKey) => EXTERNAL_ACCOUNT_BINDINGS[provider];
+  const findProvider = (view: ProviderSettingsView, provider: ExternalAccountProviderKey) => {
+    const binding = bindingFor(provider);
+    return view.providers.find((item) => item.templateId === binding.templateId);
+  };
+
+  const ensureProvider = async (
+    provider: ExternalAccountProviderKey,
+  ): Promise<{ providerId: ProviderId; modelCount: number }> => {
+    const binding = bindingFor(provider);
+    const view = input.facade.getView();
+    let existing = findProvider(view, provider);
+    let created = false;
+    if (!existing) {
+      const result = await input.facade.createPersonalProvider({
+        templateId: binding.templateId,
+        providerName: binding.providerName,
+        locale: preferredLocale,
+        initialConfig: { access: { type: "external-account", provider } },
+      });
+      created = true;
+      existing = input.facade
+        .getView()
+        .providers.find((item) => item.providerId === result.providerId);
+    }
+    if (!existing) throw new Error(`${binding.providerName} Provider is unavailable`);
+    try {
+      const models = await input.account.getModels(provider);
+      await input.facade.syncPersonalModels(existing.providerId, models);
+    } catch (error) {
+      if (created) {
+        await input.facade.deletePersonalProvider(existing.providerId).catch(() => {});
+      }
+      throw error;
+    }
+    await input.refreshAccountSource();
+    const updated = input.facade
+      .getView()
+      .providers.find((item) => item.providerId === existing.providerId);
+    return { providerId: existing.providerId, modelCount: updated?.models.length ?? 0 };
+  };
+
+  const status = async (provider: ExternalAccountProviderKey): Promise<ExternalAccountStatusView> => {
+    const [accountStatus, view] = await Promise.all([
+      input.account.getStatus(provider),
+      Promise.resolve(input.facade.getView()),
+    ]);
+    const item = findProvider(view, provider);
+    return {
+      connected: accountStatus.connected,
+      availability: accountStatus.availability,
+      ...(accountStatus.unavailableReason
+        ? { unavailableReason: accountStatus.unavailableReason }
+        : {}),
+      ...(accountStatus.accountLabel ? { accountLabel: accountStatus.accountLabel } : {}),
+      supportsKey: accountStatus.supportsKey,
+      hasKey: accountStatus.hasKey,
+      ...(item ? { providerId: item.providerId } : {}),
+      modelCount: item?.models.length ?? 0,
+    };
+  };
+
+  return {
+    async begin(provider, options = {}): Promise<ExternalAccountLoginBeginView> {
+      if (options.locale) preferredLocale = options.locale;
+      const result = await input.account.beginLogin(provider, {
+        force: options.force,
+        fields: options.fields,
+      });
+      if (result.status === "already-connected") {
+        const ensured = await ensureProvider(provider);
+        await input.refreshAccountSource();
+        return { status: "already-connected", ...ensured };
+      }
+      return {
+        status: "pending",
+        ...(result.authorizeUrl ? { authorizeUrl: result.authorizeUrl } : {}),
+        ...(result.userCode ? { userCode: result.userCode } : {}),
+        ...(result.verificationUri ? { verificationUri: result.verificationUri } : {}),
+        ...(result.expiresAt !== undefined ? { expiresAt: result.expiresAt } : {}),
+        ...(result.intervalMs !== undefined ? { intervalMs: result.intervalMs } : {}),
+        ...(result.instructions ? { instructions: result.instructions } : {}),
+      };
+    },
+    async poll(provider): Promise<ExternalAccountLoginPollView> {
+      const result = await input.account.pollLogin(provider);
+      if (result.status !== "success") {
+        return {
+          status: result.status,
+          ...("intervalMs" in result && result.intervalMs ? { intervalMs: result.intervalMs } : {}),
+          ...("message" in result && result.message ? { message: result.message } : {}),
+        };
+      }
+      const ensured = await ensureProvider(provider);
+      await input.refreshAccountSource();
+      return {
+        status: "success",
+        ...ensured,
+        ...(result.accountLabel ? { accountLabel: result.accountLabel } : {}),
+      };
+    },
+    status,
+    async logout(provider): Promise<ExternalAccountStatusView> {
+      await input.account.logout(provider);
+      await input.refreshAccountSource();
+      return status(provider);
+    },
+    async cancel(provider): Promise<void> {
+      await input.account.cancelLogin(provider);
+    },
+    async saveApiKey(provider, apiKeyInput): Promise<ExternalAccountStatusView> {
+      await input.account.saveApiKey(provider, apiKeyInput);
+      await ensureProvider(provider);
+      await input.refreshAccountSource();
+      return status(provider);
     },
   };
 }

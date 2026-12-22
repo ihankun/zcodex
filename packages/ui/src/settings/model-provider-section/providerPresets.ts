@@ -11,6 +11,22 @@ export interface ProviderPreset {
   readonly label: string;
   readonly baseUrl: string;
   readonly apiType: ProviderApiType;
+  /** 持久化到 ProviderConfig.logo 的预设图标 key。 */
+  readonly logoKey: string;
+}
+
+const PRESET_SPRITE_ICON_IDS = new Set(
+  "302ai fiftyx abacus abliteratedllm abliteration-ai above adaption adzuki agentrouter agnes aipg aistupidlevel ai-router aimlapi aiand aigrow aihubmix ainetcafe aixy aki-io alibaba alibaba-cn alibaba-coding-plan alibaba-coding-plan-cn alibaba-token-plan alibaba-token-plan-cn ambient amd amd-tokenlab anonrouter anthropic anyapi apiko arcee liquid atomic-chat augure auriko autarcho bailing baseten bee berget blueclaw bothub boundless bumo byteplus cedarllm cerebras hyper cheapaimodel cheapest-token cheapllm chutes claudinio cline-pass cloudcode cloudferro-sherlock cohere commandcode concentrate confidential-ai coralbricks wandb cortecs crossmodel crusoe drun daoxe deepinfra deepseek llmgateway dinference dothoosh doubleword ebcloud echo edenai empiriolabs engy entrim evroc ezkielyna fastrouter fireworks-ai fortytwo freemodel frequency friendli frogbot gisoo gmicloud gnani google graphn greenpt groq helicone hetzner hopper hostinger-router hpc-ai huawei-maas hubris huggingface humain impossibl inception inceptron inco infer inferall inference inferenceapis inference-coop inferris infersia inferx io-net isoquant iteracompute jalapeno jiekou joingonka jzstoken keln kenari kilo kimchi kimi-code-plan-global kimi-code-plan-cn kitani klavo klokintegration korouter kosmik kuae-cloud-coding-plan kunavo lithosai llmgateway-providers llmtr lmstudio logits longcat lowrouter lucidquery lyceum lynkr mallard meganova melious meragpt merge-gateway meta minimax-cn minimax minimax-cn-coding-plan minimax-coding-plan mistral mixlayer moark modal model-oracle-ai modelis modelscope modular moneo moonshotai moonshotai-cn morph munito munito-eu nan nano-gpt nearai nebius neosmith neuralwatt nodecode nokeep nova novita-ai nvidia oathbreaker obscurify oci ofox ollama-cloud openai opencode opencode-go openreason openrouter opper orcarouter outerlabs ovhcloud paraloncloud unbiased pareto pendra perplexity perplexity-agent phala phase pioneer poolside powerspring primalabs prime privatemode-ai proxystacks qihang-ai qiniu-ai qvac rayline reflection refuseless regolo-ai requesty respan routing-run ruapi runcrate runinfra sagg sakana salad-cloud sambanova sandbase sarvam saygm scaleway scnet-token-plan scx-ai sensenova siliconflow siliconflow-cn sokkan sparrowcodes stackit standardcompute steadyrouter stepfun stepfun-ai stepfun-step-plan stepfun-ai-step-plan stepping-stone subconscious submodel subq superbot-gg synthetic synthorai teamorouter teapot-router tencent-coding-plan tencent-token-plan tencent-token-plan-intl tencent-tokenhub tensorx tenstorrent the-grid-ai therouter thinkingmachines tinfoil toapis togetherai tokenharbor tokengo tokenify tokenlab tokenrouter tokenwatt trustedrouter trustedtokens umans-ai umans-ai-coding-plan uncensuredai unorouter unrestricted uplinkswitch upstage vancine venice vercel verda vispark vivgrid volcengine volcengine-coding-plan vultr wafer.ai wallaby wally watt xiaomi xiaomi-token-plan-cn xiaomi-token-plan-ams xiaomi-token-plan-sgp xpersona xxapi zai zai-coding-plan zeldoc zenifra zenmux zerogpu zhipuai zhipuai-coding-plan zro".split(
+    " ",
+  ),
+);
+
+export function hasProviderPresetSpriteIcon(id: string): boolean {
+  return PRESET_SPRITE_ICON_IDS.has(id);
+}
+
+export function providerPresetLogoKey(id: string): string {
+  return `preset:${id}`;
 }
 
 type ProviderPresetRow = readonly [
@@ -184,7 +200,6 @@ const PROVIDER_PRESET_ROWS: readonly ProviderPresetRow[] = [
     "https://api.llmgateway.io/v1",
     "openai-chat-completions",
   ],
-  ["digitalocean", "DigitalOcean", "https://inference.do-ai.run/v1", "openai-chat-completions"],
   ["dinference", "DInference", "https://api.dinference.com/v1", "openai-chat-completions"],
   ["dothoosh", "DotHoosh", "https://gateway.dothoosh.com/v1", "openai-chat-completions"],
   ["doubleword", "Doubleword", "https://api.doubleword.ai/v1", "openai-chat-completions"],
@@ -209,7 +224,6 @@ const PROVIDER_PRESET_ROWS: readonly ProviderPresetRow[] = [
   ["friendli", "Friendli", "https://api.friendli.ai/serverless/v1", "openai-chat-completions"],
   ["frogbot", "FrogBot", "https://app.frogbot.ai/api/v1", "openai-chat-completions"],
   ["gisoo", "Gisoo", "https://gisoo.pro/api/v1", "openai-chat-completions"],
-  ["gitlab", "GitLab Duo", "https://gitlab.com/api/v4", "openai-chat-completions"],
   ["gmicloud", "GMI Cloud", "https://api.gmi-serving.com/v1", "openai-chat-completions"],
   ["gnani", "Gnani AI", "https://api.vachana.ai/v1", "openai-chat-completions"],
   ["google", "Google", "https://generativelanguage.googleapis.com/v1beta", "google-interactions"],
@@ -420,7 +434,6 @@ const PROVIDER_PRESET_ROWS: readonly ProviderPresetRow[] = [
   ["phala", "Phala", "https://inference.phala.com/v1", "openai-chat-completions"],
   ["phase", "Phase Router", "https://router.phase.xyz/v1", "openai-chat-completions"],
   ["pioneer", "Pioneer", "https://api.fastino.ai/v1", "openai-chat-completions"],
-  ["poe", "Poe", "https://api.poe.com/v1", "openai-chat-completions"],
   ["poolside", "Poolside", "https://inference.poolside.ai/v1", "openai-chat-completions"],
   ["powerspring", "Powerspring", "https://api.powerspring.eu/v1", "openai-chat-completions"],
   ["primalabs", "PrimaLabs", "https://api.primalabs.ai/v1", "openai-chat-completions"],
@@ -581,7 +594,6 @@ const PROVIDER_PRESET_ROWS: readonly ProviderPresetRow[] = [
   ["wallaby", "Wallaby", "https://api.wallabytoken.com/v1", "openai-chat-completions"],
   ["wally", "Wally", "https://inference.runanywhere.ai/v1", "openai-chat-completions"],
   ["watt", "Watt Cloud", "https://api.watt-cloud.com/v1", "openai-chat-completions"],
-  ["xai", "xAI", "https://api.x.ai/v1", "openai-responses"],
   ["xiaomi", "Xiaomi", "https://api.xiaomimimo.com/v1", "openai-chat-completions"],
   [
     "xiaomi-token-plan-cn",
@@ -625,7 +637,13 @@ const PROVIDER_PRESET_ROWS: readonly ProviderPresetRow[] = [
 ];
 
 export const PROVIDER_PRESETS: readonly ProviderPreset[] = PROVIDER_PRESET_ROWS.map(
-  ([id, label, baseUrl, apiType]) => ({ id, label, baseUrl, apiType }),
+  ([id, label, baseUrl, apiType]) => ({
+    id,
+    label,
+    baseUrl,
+    apiType,
+    logoKey: providerPresetLogoKey(id),
+  }),
 );
 
 const PROVIDER_PRESET_BY_ID = new Map(PROVIDER_PRESETS.map((preset) => [preset.id, preset]));

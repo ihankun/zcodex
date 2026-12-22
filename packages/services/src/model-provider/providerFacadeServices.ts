@@ -17,6 +17,7 @@ import {
   type SavePersonalModelDraftInput,
 } from "@zcode/provider";
 import { createServiceDescriptor } from "../descriptors.js";
+import type { ExternalAccountFieldValues, ExternalAccountProviderKey } from "./externalAccountTypes.js";
 import type { ModelConnectivityResult } from "@zcode/shared";
 import { createServiceLogger } from "../logger/serviceLogger.js";
 
@@ -273,6 +274,62 @@ export interface IGoogleAiPlanAccountControl {
   cancel(): Promise<void>;
 }
 
+export interface ExternalAccountLoginBeginView {
+  readonly status: "pending" | "already-connected";
+  readonly providerId?: ProviderId;
+  readonly authorizeUrl?: string;
+  readonly userCode?: string;
+  readonly verificationUri?: string;
+  readonly expiresAt?: number;
+  readonly intervalMs?: number;
+  readonly instructions?: string;
+  readonly modelCount?: number;
+}
+
+export type ExternalAccountLoginPollView =
+  | { readonly status: "pending"; readonly intervalMs?: number }
+  | {
+      readonly status: "success";
+      readonly providerId: ProviderId;
+      readonly modelCount: number;
+      readonly accountLabel?: string;
+    }
+  | {
+      readonly status: "expired" | "denied" | "cancelled" | "error";
+      readonly message?: string;
+    };
+
+export interface ExternalAccountStatusView {
+  readonly connected: boolean;
+  readonly availability: "available" | "unavailable" | "unknown";
+  readonly unavailableReason?: "not-authenticated" | "credential-failed" | "not-entitled";
+  readonly accountLabel?: string;
+  readonly supportsKey: boolean;
+  readonly hasKey: boolean;
+  readonly providerId?: ProviderId;
+  readonly modelCount: number;
+}
+
+/** Host 内部的独立外部账号登录/凭据编排；Renderer 不接触 token 或外部凭据。 */
+export interface IExternalAccountControl {
+  begin(
+    provider: ExternalAccountProviderKey,
+    options?: {
+      readonly force?: boolean;
+      readonly locale?: "zh-CN" | "en-US";
+      readonly fields?: ExternalAccountFieldValues;
+    },
+  ): Promise<ExternalAccountLoginBeginView>;
+  poll(provider: ExternalAccountProviderKey): Promise<ExternalAccountLoginPollView>;
+  status(provider: ExternalAccountProviderKey): Promise<ExternalAccountStatusView>;
+  logout(provider: ExternalAccountProviderKey): Promise<ExternalAccountStatusView>;
+  cancel(provider: ExternalAccountProviderKey): Promise<void>;
+  saveApiKey(
+    provider: ExternalAccountProviderKey,
+    input: { readonly apiKey: string; readonly fields?: ExternalAccountFieldValues },
+  ): Promise<ExternalAccountStatusView>;
+}
+
 export interface IProviderSettingsService {
   readonly onDidChange: Event<ProviderSettingsView>;
   getView(): Promise<ProviderSettingsView>;
@@ -367,6 +424,23 @@ export interface IProviderSettingsService {
   getGoogleAiPlanAccountStatus?(): Promise<GoogleAiPlanAccountStatusView>;
   logoutGoogleAiPlanAccount?(): Promise<GoogleAiPlanAccountStatusView>;
   cancelGoogleAiPlanLogin?(): Promise<void>;
+  /** 独立外部账号 Provider 的登录与凭据控制；Host 未装配时不可用。 */
+  beginExternalAccountLogin?(
+    provider: ExternalAccountProviderKey,
+    options?: {
+      readonly force?: boolean;
+      readonly locale?: "zh-CN" | "en-US";
+      readonly fields?: ExternalAccountFieldValues;
+    },
+  ): Promise<ExternalAccountLoginBeginView>;
+  pollExternalAccountLogin?(provider: ExternalAccountProviderKey): Promise<ExternalAccountLoginPollView>;
+  getExternalAccountStatus?(provider: ExternalAccountProviderKey): Promise<ExternalAccountStatusView>;
+  logoutExternalAccount?(provider: ExternalAccountProviderKey): Promise<ExternalAccountStatusView>;
+  cancelExternalAccountLogin?(provider: ExternalAccountProviderKey): Promise<void>;
+  saveExternalAccountApiKey?(
+    provider: ExternalAccountProviderKey,
+    input: { readonly apiKey: string; readonly fields?: ExternalAccountFieldValues },
+  ): Promise<ExternalAccountStatusView>;
 }
 
 export const IProviderSettingsService = createServiceDescriptor<IProviderSettingsService>(
@@ -415,6 +489,7 @@ export function createProviderSettingsService(
   anthropicAccount?: IAnthropicAccountControl,
   githubCopilotAccount?: IGithubCopilotAccountControl,
   googleAiPlanAccount?: IGoogleAiPlanAccountControl,
+  externalAccount?: IExternalAccountControl,
 ): IProviderSettingsService {
   return {
     onDidChange: toEvent((listener) => facade.onDidChange(listener)),
@@ -672,6 +747,44 @@ export function createProviderSettingsService(
           cancelGoogleAiPlanLogin: async () => {
             await ensureReady();
             return googleAiPlanAccount.cancel();
+          },
+        }
+      : {}),
+    ...(externalAccount
+      ? {
+          beginExternalAccountLogin: async (
+            provider: ExternalAccountProviderKey,
+            options?: {
+              readonly force?: boolean;
+              readonly locale?: "zh-CN" | "en-US";
+              readonly fields?: ExternalAccountFieldValues;
+            },
+          ) => {
+            await ensureReady();
+            return externalAccount.begin(provider, options);
+          },
+          pollExternalAccountLogin: async (provider: ExternalAccountProviderKey) => {
+            await ensureReady();
+            return externalAccount.poll(provider);
+          },
+          getExternalAccountStatus: async (provider: ExternalAccountProviderKey) => {
+            await ensureReady();
+            return externalAccount.status(provider);
+          },
+          logoutExternalAccount: async (provider: ExternalAccountProviderKey) => {
+            await ensureReady();
+            return externalAccount.logout(provider);
+          },
+          cancelExternalAccountLogin: async (provider: ExternalAccountProviderKey) => {
+            await ensureReady();
+            return externalAccount.cancel(provider);
+          },
+          saveExternalAccountApiKey: async (
+            provider: ExternalAccountProviderKey,
+            input: { readonly apiKey: string; readonly fields?: ExternalAccountFieldValues },
+          ) => {
+            await ensureReady();
+            return externalAccount.saveApiKey(provider, input);
           },
         }
       : {}),

@@ -1,6 +1,7 @@
 import {
   AnthropicAccountAccessConfig,
   DeepseekAccountAccessConfig,
+  ExternalAccountAccessConfig,
   GithubCopilotAccountAccessConfig,
   GoogleAiPlanAccountAccessConfig,
   OpenaiAccountAccessConfig,
@@ -107,7 +108,8 @@ export function createAccountProviderConfigResolver(
             access?.type === "openai-account" ||
             access?.type === "anthropic-account" ||
             access?.type === "github-copilot-account" ||
-            access?.type === "google-ai-plan-account") &&
+            access?.type === "google-ai-plan-account" ||
+            access?.type === "external-account") &&
           access.entitled === true,
         ...(unavailableReason === undefined ? {} : { unavailableReason }),
         ...(connection.current === undefined ? {} : { current: connection.current }),
@@ -148,7 +150,7 @@ export function resolveAccountProviderConfigs(
       // 派生入口只继承母体本轮最终 Overlay。母体 unknown 已在上面的普通分支应用
       // last-known-good；母体身份变化时 resetPrevious 会先清掉旧权益，因此这里不会复活旧 Team。
       resolved = createEntitlementOverlay(
-        configured.access.type,
+        configured.access,
         source?.access?.type === configured.access.type && source.access.entitled === true,
       );
     } else if (connection.status === "available" || connection.status === "pending") {
@@ -160,16 +162,16 @@ export function resolveAccountProviderConfigs(
         });
       } else {
         resolved = createEntitlementOverlay(
-          configured.access.type,
+          configured.access,
           connection.status === "available",
         );
       }
     } else if (connection.status === "unavailable") {
-      resolved = createEntitlementOverlay(configured.access.type, false);
+      resolved = createEntitlementOverlay(configured.access, false);
     } else {
       resolved =
         (connection.resetPrevious ? undefined : input.previousProviders.get(providerId)) ??
-        createEntitlementOverlay(configured.access.type, false);
+        createEntitlementOverlay(configured.access, false);
     }
     resolving.delete(providerId);
     resolvedByProviderId.set(providerId, resolved);
@@ -195,7 +197,8 @@ type AccountAccessConfig = Extract<
       | "openai-account"
       | "anthropic-account"
       | "github-copilot-account"
-      | "google-ai-plan-account";
+      | "google-ai-plan-account"
+      | "external-account";
   }
 >;
 
@@ -209,29 +212,32 @@ function isAccountAccess(
     access?.type === "openai-account" ||
     access?.type === "anthropic-account" ||
     access?.type === "github-copilot-account" ||
-    access?.type === "google-ai-plan-account"
+    access?.type === "google-ai-plan-account" ||
+    access?.type === "external-account"
   );
 }
 
 function createEntitlementOverlay(
-  accessType: AccountAccessConfig["type"],
+  access: AccountAccessConfig,
   entitled: boolean,
 ): ProviderConfig {
   return new ProviderConfig({
     access:
-      accessType === "opencode-account"
+      access.type === "opencode-account"
         ? new OpencodeAccountAccessConfig({ entitled })
-        : accessType === "deepseek-account"
+        : access.type === "deepseek-account"
           ? new DeepseekAccountAccessConfig({ entitled })
-          : accessType === "openai-account"
+          : access.type === "openai-account"
             ? new OpenaiAccountAccessConfig({ entitled })
-            : accessType === "anthropic-account"
+            : access.type === "anthropic-account"
               ? new AnthropicAccountAccessConfig({ entitled })
-              : accessType === "github-copilot-account"
+              : access.type === "github-copilot-account"
                 ? new GithubCopilotAccountAccessConfig({ entitled })
-                : accessType === "google-ai-plan-account"
+                : access.type === "google-ai-plan-account"
                   ? new GoogleAiPlanAccountAccessConfig({ entitled })
-                  : new ZhipuAccountAccessConfig({ entitled }),
+                  : access.type === "external-account"
+                    ? new ExternalAccountAccessConfig({ provider: access.provider, entitled })
+                    : new ZhipuAccountAccessConfig({ entitled }),
   });
 }
 

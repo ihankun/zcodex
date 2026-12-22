@@ -10,6 +10,7 @@ import {
   completeAnthropicAccountAccessDataSchema,
   completeGithubCopilotAccountAccessDataSchema,
   completeGoogleAiPlanAccountAccessDataSchema,
+  completeExternalAccountAccessDataSchema,
   openaiAccountMethodDataSchema,
   completeProviderApiDataSchema,
   completeProviderConfigDataSchema,
@@ -26,6 +27,8 @@ import {
   type anthropicAccountAccessDataSchema,
   type githubCopilotAccountAccessDataSchema,
   type googleAiPlanAccountAccessDataSchema,
+  type externalAccountAccessDataSchema,
+  type externalAccountProviderDataSchema,
   type providerAccessDataSchema,
   type providerApiDataSchema,
   type providerConfigDataSchema,
@@ -362,6 +365,51 @@ export class GoogleAiPlanAccountAccessConfig extends ConfigOverlay<GoogleAiPlanA
   }
 }
 
+export type ExternalAccountProvider = z.infer<typeof externalAccountProviderDataSchema>;
+
+export type ExternalAccountAccessConfigInput = Omit<
+  ExternalAccountAccessConfigObject,
+  "type"
+>;
+
+export type ExternalAccountAccessConfigObject = Readonly<
+  z.infer<typeof externalAccountAccessDataSchema>
+>;
+
+/**
+ * 独立外部账号 Provider 的通用 access。provider 指向认证实现，entitled 只由 Account Overlay 写入。
+ */
+export class ExternalAccountAccessConfig extends ConfigOverlay<ExternalAccountAccessConfig> {
+  readonly type = "external-account" as const;
+  readonly provider?: ExternalAccountAccessConfigInput["provider"];
+  readonly entitled?: ExternalAccountAccessConfigInput["entitled"];
+
+  constructor(input: ExternalAccountAccessConfigInput = {}) {
+    super();
+    this.provider = input.provider;
+    this.entitled = input.entitled;
+    Object.freeze(this);
+  }
+
+  overlay(next: ExternalAccountAccessConfig): ExternalAccountAccessConfig {
+    return new ExternalAccountAccessConfig({
+      provider: this.overlayValue(this.provider, next.provider),
+      entitled: this.overlayValue(this.entitled, next.entitled),
+    });
+  }
+
+  validateComplete(path: readonly string[] = []): readonly ConfigValidationIssue[] {
+    return validateConfigSchema(completeExternalAccountAccessDataSchema, this.toJSON(), path);
+  }
+
+  toJSON(): ExternalAccountAccessConfigObject {
+    return {
+      type: this.type,
+      ...objectWithoutUndefined({ provider: this.provider, entitled: this.entitled }),
+    };
+  }
+}
+
 export type ProviderAccessConfig =
   | ApiKeyAccessConfig
   | ZhipuAccountAccessConfig
@@ -370,7 +418,8 @@ export type ProviderAccessConfig =
   | OpenaiAccountAccessConfig
   | AnthropicAccountAccessConfig
   | GithubCopilotAccountAccessConfig
-  | GoogleAiPlanAccountAccessConfig;
+  | GoogleAiPlanAccountAccessConfig
+  | ExternalAccountAccessConfig;
 
 export type ProviderAccessConfigObject = Readonly<z.infer<typeof providerAccessDataSchema>>;
 
@@ -776,6 +825,8 @@ function overlayProviderAccess(
       return current.overlay(next as GithubCopilotAccountAccessConfig);
     case "google-ai-plan-account":
       return current.overlay(next as GoogleAiPlanAccountAccessConfig);
+    case "external-account":
+      return current.overlay(next as ExternalAccountAccessConfig);
   }
 }
 

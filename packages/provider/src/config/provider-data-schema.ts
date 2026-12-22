@@ -161,6 +161,39 @@ export const googleAiPlanAccountAccessDataSchema = z
   })
   .strict();
 
+/** 独立外部认证 Provider 的稳定标识；模板与 Account Overlay 都绑定同一标识。 */
+export const externalAccountProviderDataSchema = z.enum([
+  "xai-supergrok",
+  "poe",
+  "digitalocean",
+  "gitlab-duo",
+  "snowflake-cortex",
+  "azure",
+  "google-vertex",
+  "amazon-bedrock",
+  "litellm",
+  "claude-agent",
+]);
+export type ExternalAccountProvider = z.infer<typeof externalAccountProviderDataSchema>;
+
+/**
+ * 独立外部账号 Provider：凭据（OAuth/设备码/外部 CLI/PAT）都留在 Host Credential Store，
+ * 模板声明 provider 标识，entitled 只由 Account Overlay 写入运行时快照。
+ */
+export const completeExternalAccountAccessDataSchema = z
+  .object({
+    type: z.literal("external-account"),
+    provider: externalAccountProviderDataSchema,
+    entitled: z.boolean(),
+  })
+  .strict();
+export const externalAccountAccessDataSchema = z
+  .object({
+    ...sparseShape(completeExternalAccountAccessDataSchema.shape),
+    type: completeExternalAccountAccessDataSchema.shape.type,
+  })
+  .strict();
+
 export const providerAccessDataSchema = z.discriminatedUnion("type", [
   apiKeyAccessDataSchema,
   zhipuAccountAccessDataSchema,
@@ -170,6 +203,7 @@ export const providerAccessDataSchema = z.discriminatedUnion("type", [
   anthropicAccountAccessDataSchema,
   githubCopilotAccountAccessDataSchema,
   googleAiPlanAccountAccessDataSchema,
+  externalAccountAccessDataSchema,
 ]);
 export const completeProviderAccessDataSchema = z.discriminatedUnion("type", [
   completeApiKeyAccessDataSchema,
@@ -180,6 +214,7 @@ export const completeProviderAccessDataSchema = z.discriminatedUnion("type", [
   completeAnthropicAccountAccessDataSchema,
   completeGithubCopilotAccountAccessDataSchema,
   completeGoogleAiPlanAccountAccessDataSchema,
+  completeExternalAccountAccessDataSchema,
 ]);
 
 export const completeProviderApiDataSchema = z

@@ -44,6 +44,8 @@ export interface AiSdkModelTextRequest extends ModelTextRequest {
     githubCopilotAccount?: true;
     /** Google AI Ultra 套餐 Google OAuth 登录 Provider 的请求期凭据。 */
     googleAiPlanAccount?: true;
+    /** 独立外部账号 Provider 标识；由 Host 解析当前凭据。 */
+    externalAccountProvider?: string;
     expectedAccountScope?: string;
     rejectedProjectTokenFingerprint?: string;
     attempt: number;

@@ -6,6 +6,7 @@ import {
   AnthropicAccountAccessConfig,
   ApiKeyAccessConfig,
   DeepseekAccountAccessConfig,
+  ExternalAccountAccessConfig,
   GithubCopilotAccountAccessConfig,
   GoogleAiPlanAccountAccessConfig,
   OpenaiAccountAccessConfig,
@@ -43,7 +44,23 @@ const accountProviderConfigSchema = providerConfigDataSchema
           "anthropic-account",
           "github-copilot-account",
           "google-ai-plan-account",
+          "external-account",
         ]),
+        provider: z
+          .enum([
+            "xai-supergrok",
+            "poe",
+            "digitalocean",
+            "gitlab-duo",
+            "snowflake-cortex",
+            "azure",
+            "google-vertex",
+            "amazon-bedrock",
+            "litellm",
+            "claude-agent",
+          ])
+          .nullable()
+          .optional(),
         method: z
           .enum(["chatgpt-token-sharing", "chatgpt-browser", "chatgpt-headless"])
           .nullable()
@@ -188,7 +205,9 @@ function createProviderConfig(config: z.infer<typeof providerConfigDataSchema>):
                     ? new GithubCopilotAccountAccessConfig(config.access)
                     : config.access.type === "google-ai-plan-account"
                       ? new GoogleAiPlanAccountAccessConfig(config.access)
-                      : new ApiKeyAccessConfig(config.access),
+                      : config.access.type === "external-account"
+                        ? new ExternalAccountAccessConfig(config.access)
+                        : new ApiKeyAccessConfig(config.access),
     api: config.api == null ? config.api : new ProviderApiConfig(config.api),
   });
 }

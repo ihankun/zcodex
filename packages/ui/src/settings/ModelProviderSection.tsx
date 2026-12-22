@@ -26,6 +26,7 @@ import {
   toZhOrEnLocale,
   ZAI_PROVIDER_ID,
 } from "@zcode/shared";
+import type { ExternalAccountProviderKey } from "@zcode/services";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { Button } from "@/components/ui/button.js";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog.js";
@@ -75,6 +76,13 @@ import {
   type SettingsModelProviderTarget,
 } from "@/lib/settingsNavigation.js";
 import { useEnterpriseCodingPlanProducts } from "@/settings/model-provider-section/useEnterpriseCodingPlanProducts.js";
+import {
+  EXTERNAL_ACCOUNT_FIELDS,
+  EXTERNAL_ACCOUNT_PROVIDER_NAMES,
+  EXTERNAL_ACCOUNT_SUPPORTS_KEY,
+  initialExternalAccountFields,
+  normalizeExternalAccountFields,
+} from "@/settings/model-provider-section/externalAccountUi.js";
 
 export {
   fuzzyMatch,
@@ -330,6 +338,7 @@ export function ModelProviderSection({
   const [anthropicLoginOpen, setAnthropicLoginOpen] = useState(false);
   const [githubCopilotLoginOpen, setGithubCopilotLoginOpen] = useState(false);
   const [googleAiPlanLoginOpen, setGoogleAiPlanLoginOpen] = useState(false);
+  const [externalAccountLogin, setExternalAccountLogin] = useState<ExternalAccountProviderKey | null>(null);
   // 用户在“添加供应商”里主动展开的智谱品牌入口；登录对应族后由 family domain 接管常驻。
   const [revealedPresetIds, setRevealedPresetIds] = useState<ReadonlySet<BuiltinModelProviderId>>(
     () => new Set(),
@@ -1226,6 +1235,9 @@ export function ModelProviderSection({
           onConnectAnthropic={() => setAnthropicLoginOpen(true)}
           onConnectGithubCopilot={() => setGithubCopilotLoginOpen(true)}
           onConnectGoogleAiPlan={() => setGoogleAiPlanLoginOpen(true)}
+          onConnectExternalAccount={(providerKey) => {
+            setExternalAccountLogin(providerKey as ExternalAccountProviderKey);
+          }}
           onCreateFromTemplate={(templateId) => {
             return handleCreateProvider({ templateId });
           }}
@@ -1353,6 +1365,19 @@ export function ModelProviderSection({
         onOpenChange={setGoogleAiPlanLoginOpen}
         onConnected={(providerId) => {
           setTemplatePickerOpen(false);
+          void refreshProviderPanelAfterAuthChange({ refreshReason: "auth" }).finally(() => {
+            setSelectedNodeKey(createCustomProviderNodeKey(providerId));
+          });
+        }}
+      />
+      <ExternalAccountLoginDialog
+        providerKey={externalAccountLogin}
+        onOpenChange={(open) => {
+          if (!open) setExternalAccountLogin(null);
+        }}
+        onConnected={(providerId) => {
+          setTemplatePickerOpen(false);
+          setExternalAccountLogin(null);
           void refreshProviderPanelAfterAuthChange({ refreshReason: "auth" }).finally(() => {
             setSelectedNodeKey(createCustomProviderNodeKey(providerId));
           });
@@ -2648,6 +2673,332 @@ function DeepseekLoginDialog({
         <div className="flex justify-end">
           <Button type="button" variant="outline" size="sm" onClick={close}>
             {intl.formatMessage({ id: "settings.modelProvider.deepseekLogin.close" })}
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+
+function ExternalAccountLoginDialog({
+  providerKey,
+  onOpenChange,
+  onConnected,
+}: {
+  providerKey: ExternalAccountProviderKey | null;
+  onOpenChange: (open: boolean) => void;
+  onConnected: (providerId: string) => void;
+}) {
+  const { intl, locale } = useZCodeIntl();
+  const { providerSettingsService } = useServices();
+  const platform = usePlatform();
+  const [phase, setPhase] = useState<OpencodeLoginPhase>("idle");
+  const [fieldValues, setFieldValues] = useState<Record<string, string>>({});
+  const [pending, setPending] = useState<{
+    authorizeUrl?: string;
+    userCode?: string;
+    verificationUri?: string;
+    instructions?: string;
+  } | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const [apiKeyInput, setApiKeyInput] = useState("");
+  const onConnectedRef = useRef(onConnected);
+  onConnectedRef.current = onConnected;
+  const providerLocale = toZhOrEnLocale(locale);
+  const fields = providerKey ? EXTERNAL_ACCOUNT_FIELDS[providerKey] : [];
+
+  useEffect(() => {
+    if (!providerKey) {
+      setPhase("idle");
+      setFieldValues({});
+      setPending(null);
+      setMessage(null);
+      setApiKeyInput("");
+      return;
+    }
+    setPhase("idle");
+    setFieldValues(initialExternalAccountFields(providerKey));
+    setPending(null);
+    setMessage(null);
+    setApiKeyInput("");
+  }, [providerKey]);
+
+  useEffect(() => {
+    if (!providerKey || phase !== "pending") return;
+    const pollLogin = providerSettingsService.pollExternalAccountLogin;
+    if (!pollLogin) return;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const poll = async () => {
+      try {
+        const result = await pollLogin(providerKey);
+        if (cancelled) return;
+        if (result.status === "pending") {
+          timer = setTimeout(poll, 1_000);
+          return;
+        }
+        if (result.status === "success") {
+          onConnectedRef.current(result.providerId);
+          return;
+        }
+        setPhase("error");
+        setMessage(
+          result.status === "expired"
+            ? intl.formatMessage({ id: "settings.modelProvider.externalAccount.expired" })
+            : result.status === "denied"
+              ? intl.formatMessage({ id: "settings.modelProvider.externalAccount.denied" })
+              : result.status === "cancelled"
+                ? intl.formatMessage({ id: "settings.modelProvider.externalAccount.cancelled" })
+                : (result.message ??
+                  intl.formatMessage({
+                    id: "settings.modelProvider.externalAccount.genericError",
+                  })),
+        );
+      } catch (error) {
+        if (cancelled) return;
+        logger.error("[ModelProviderSection] 外部账号登录轮询失败", error);
+        setPhase("error");
+        setMessage(
+          intl.formatMessage(
+            { id: "settings.modelProvider.externalAccount.error" },
+            {
+              provider: providerKey,
+              error: error instanceof Error ? error.message : String(error),
+            },
+          ),
+        );
+      }
+    };
+    timer = setTimeout(poll, 1_000);
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, [phase, intl, providerKey, providerSettingsService]);
+
+  const close = () => {
+    if (providerKey) {
+      void providerSettingsService.cancelExternalAccountLogin?.(providerKey);
+    }
+    onOpenChange(false);
+  };
+
+  const startLogin = async () => {
+    if (!providerKey) return;
+    const beginLogin = providerSettingsService.beginExternalAccountLogin;
+    if (!beginLogin) {
+      setPhase("error");
+      setMessage(
+        intl.formatMessage({ id: "settings.modelProvider.externalAccount.unsupported" }),
+      );
+      return;
+    }
+    setPhase("starting");
+    setMessage(null);
+    try {
+      const result = await beginLogin(providerKey, {
+        force: false,
+        locale: providerLocale,
+        fields: normalizeExternalAccountFields(providerKey, fieldValues),
+      });
+      if (result.status === "already-connected") {
+        const status = await providerSettingsService.getExternalAccountStatus?.(providerKey);
+        const providerId = result.providerId ?? status?.providerId;
+        if (providerId) {
+          onConnectedRef.current(providerId);
+        } else {
+          setPhase("error");
+          setMessage(
+            intl.formatMessage({ id: "settings.modelProvider.externalAccount.unsupported" }),
+          );
+        }
+        return;
+      }
+      setPending({
+        ...(result.authorizeUrl ? { authorizeUrl: result.authorizeUrl } : {}),
+        ...(result.userCode ? { userCode: result.userCode } : {}),
+        ...(result.verificationUri ? { verificationUri: result.verificationUri } : {}),
+        ...(result.instructions ? { instructions: result.instructions } : {}),
+      });
+      setPhase("pending");
+      const target = result.authorizeUrl ?? result.verificationUri;
+      if (target) platform.openExternal(target);
+    } catch (error) {
+      setPhase("error");
+      setMessage(
+        intl.formatMessage(
+          { id: "settings.modelProvider.externalAccount.error" },
+          {
+            provider: providerKey,
+            error: error instanceof Error ? error.message : String(error),
+          },
+        ),
+      );
+    }
+  };
+
+  const saveKey = async () => {
+    if (!providerKey || !apiKeyInput.trim()) return;
+    const save = providerSettingsService.saveExternalAccountApiKey;
+    if (!save) {
+      setPhase("error");
+      setMessage(
+        intl.formatMessage({ id: "settings.modelProvider.externalAccount.unsupported" }),
+      );
+      return;
+    }
+    setPhase("starting");
+    setMessage(null);
+    try {
+      const status = await save(providerKey, {
+        apiKey: apiKeyInput.trim(),
+        fields: normalizeExternalAccountFields(providerKey, fieldValues),
+      });
+      if (status.providerId) {
+        onConnectedRef.current(status.providerId);
+        return;
+      }
+      const read = await providerSettingsService.getExternalAccountStatus?.(providerKey);
+      if (read?.providerId) {
+        onConnectedRef.current(read.providerId);
+        return;
+      }
+      setPhase("error");
+      setMessage(
+        intl.formatMessage({ id: "settings.modelProvider.externalAccount.unsupported" }),
+      );
+    } catch (error) {
+      setPhase("error");
+      setMessage(
+        intl.formatMessage(
+          { id: "settings.modelProvider.externalAccount.error" },
+          {
+            provider: providerKey,
+            error: error instanceof Error ? error.message : String(error),
+          },
+        ),
+      );
+    }
+  };
+
+  return (
+    <Dialog
+      open={providerKey !== null}
+      onOpenChange={(next) => {
+        if (next) onOpenChange(true);
+        else close();
+      }}
+    >
+      <DialogContent className="max-w-md">
+        <DialogTitle>
+          {providerKey ? EXTERNAL_ACCOUNT_PROVIDER_NAMES[providerKey] : ""}
+        </DialogTitle>
+        <DialogDescription>
+          {intl.formatMessage(
+            { id: "settings.modelProvider.externalAccount.loginDescription" },
+            {
+              provider: providerKey ? EXTERNAL_ACCOUNT_PROVIDER_NAMES[providerKey] : "",
+            },
+          )}
+        </DialogDescription>
+        {fields.map((field) => (
+          <div key={field.key}>
+            <label className="mb-1 block text-ui-sm text-foreground-subtle">
+              {intl.formatMessage({ id: field.labelId })}
+            </label>
+            <Input
+              type="text"
+              value={fieldValues[field.key] ?? ""}
+              placeholder={field.placeholder}
+              onChange={(event) =>
+                setFieldValues((current) => ({ ...current, [field.key]: event.target.value }))
+              }
+            />
+          </div>
+        ))}
+        {phase === "starting" ? (
+          <div className="flex items-center gap-2 text-ui-base text-foreground-subtle">
+            <LoaderCircleIcon className="size-4 animate-spin" aria-hidden="true" />
+            {intl.formatMessage({ id: "settings.modelProvider.externalAccount.waiting" })}
+          </div>
+        ) : null}
+        {phase === "pending" && pending ? (
+          <div className="space-y-2 rounded-lg border border-border bg-surface-muted px-3 py-2">
+            <p className="text-ui-sm text-foreground-subtle">
+              {pending.instructions ??
+                intl.formatMessage({ id: "settings.modelProvider.externalAccount.waiting" })}
+            </p>
+            {pending.userCode ? (
+              <p className="text-ui-base font-medium text-foreground">
+                {intl.formatMessage(
+                  { id: "settings.modelProvider.externalAccount.userCode" },
+                  { code: pending.userCode },
+                )}
+              </p>
+            ) : null}
+            {pending.authorizeUrl || pending.verificationUri ? (
+              <Button
+                type="button"
+                size="sm"
+                onClick={() =>
+                  platform.openExternal(pending.authorizeUrl ?? pending.verificationUri ?? "")
+                }
+              >
+                <ExternalLinkIcon className="size-3.5" aria-hidden="true" />
+                {intl.formatMessage({
+                  id: "settings.modelProvider.externalAccount.openBrowser",
+                })}
+              </Button>
+            ) : null}
+          </div>
+        ) : null}
+        {phase === "error" && message ? (
+          <p role="alert" className="text-ui-base text-destructive">
+            {message}
+          </p>
+        ) : null}
+        {providerKey && EXTERNAL_ACCOUNT_SUPPORTS_KEY[providerKey] ? (
+          <div className="space-y-2 border-t border-border pt-3">
+            <label className="block text-ui-sm text-foreground-subtle">
+              {intl.formatMessage({ id: "settings.modelProvider.externalAccount.apiKey" })}
+            </label>
+            <div className="flex items-center gap-2">
+              <Input
+                type="password"
+                value={apiKeyInput}
+                placeholder={intl.formatMessage({
+                  id: "settings.modelProvider.externalAccount.apiKeyPlaceholder",
+                })}
+                onChange={(event) => setApiKeyInput(event.target.value)}
+              />
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={phase === "starting" || apiKeyInput.trim().length === 0}
+                onClick={() => void saveKey()}
+              >
+                {intl.formatMessage({
+                  id: "settings.modelProvider.externalAccount.saveApiKey",
+                })}
+              </Button>
+            </div>
+          </div>
+        ) : null}
+        <div className="flex justify-end gap-2">
+          {phase !== "pending" ? (
+            <Button
+              type="button"
+              size="sm"
+              disabled={phase === "starting"}
+              onClick={() => void startLogin()}
+            >
+              {intl.formatMessage({ id: "settings.modelProvider.externalAccount.login" })}
+            </Button>
+          ) : null}
+          <Button type="button" variant="outline" size="sm" onClick={close}>
+            {intl.formatMessage({ id: "settings.modelProvider.externalAccount.close" })}
           </Button>
         </div>
       </DialogContent>

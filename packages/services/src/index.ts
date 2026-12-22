@@ -1,6 +1,10 @@
 // Descriptors & collection (browser-safe)
 export { type ServiceDescriptor, createServiceDescriptor } from "./descriptors.js";
 export { ServiceCollection, type ServiceExposurePolicy } from "./collection.js";
+export type {
+  ExternalAccountFieldValues,
+  ExternalAccountProviderKey,
+} from "./model-provider/externalAccountTypes.js";
 export {
   IModelSelectionService,
   IProviderSettingsService,

@@ -14,7 +14,7 @@ type AiSdkUserContentParts = Extract<AiSdkUserContent, unknown[]>;
 
 interface ToolResultMediaProjectionOptions {
   apiFormat?: string;
-  providerKind?: "openai" | "anthropic" | "openai-compatible" | "google" | "gateway" | "custom";
+  providerKind?: "openai" | "anthropic" | "openai-compatible" | "google" | "gateway" | "bedrock" | "custom";
   stripMedia?: boolean;
   inputFormat?: ModelInputFormat;
   toolName: string;

@@ -335,6 +335,16 @@ export type {
   GoogleAiPlanLoginBeginResult,
   GoogleAiPlanLoginPollResult,
 } from "./model-provider/googleAiPlanAccountService.js";
+export { createExternalAccountService } from "./model-provider/externalAccountService.js";
+export type {
+  ExternalAccountFieldValues,
+  ExternalAccountLoginBegin,
+  ExternalAccountLoginPoll,
+  ExternalAccountProviderKey,
+  ExternalAccountRequestAuth,
+  ExternalAccountService,
+  ExternalAccountStatus,
+} from "./model-provider/externalAccountShared.js";
 export type {
   OpencodeAccountService,
   OpencodeAccountStatus,
@@ -590,6 +600,7 @@ import { createOpenaiAccountService } from "./model-provider/openaiAccountServic
 import { createAnthropicAccountService } from "./model-provider/anthropicAccountService.js";
 import { createGithubCopilotAccountService } from "./model-provider/githubCopilotAccountService.js";
 import { createGoogleAiPlanAccountService } from "./model-provider/googleAiPlanAccountService.js";
+import { createExternalAccountService, isExternalAccountProviderKey } from "./model-provider/externalAccountService.js";
 import { AccountProviderApiKeyResolver } from "./model-provider/accountProviderApiKeyResolver.js";
 import { createProviderConfigRuntime } from "./model-provider/providerConfigRuntime.js";
 import { fetchZCodeBuiltinRemoteRelease } from "./model-provider/zcodeBuiltinRemoteConfig.js";
@@ -1797,6 +1808,10 @@ export function createLocalServices(options: {
     credentialService,
     appVersion: ZCODE_VERSION,
   });
+  const externalAccountService = createExternalAccountService({
+    credentialService,
+    appVersion: ZCODE_VERSION,
+  });
   const accountProviderConfigSource = createAccountProviderConfigSource({
     loadSessionRevision: async () =>
       (await oauthCredentialRepo.loadSessionSnapshot())[OAUTH_SESSION_REVISION_KEY] ?? null,
@@ -1825,6 +1840,12 @@ export function createLocalServices(options: {
     anthropicAccount: anthropicAccountService,
     githubCopilotAccount: githubCopilotAccountService,
     googleAiPlanAccount: googleAiPlanAccountService,
+    externalAccount: {
+      getStatus: async (provider) => {
+        if (!isExternalAccountProviderKey(provider)) return { availability: "unknown" as const };
+        return externalAccountService.getStatus(provider);
+      },
+    },
   });
   const accountProviderRuntimeLog = createServiceLogger("account-provider-runtime");
   const modelSelectionConfiguredDefaultSource = new NodeModelSelectionConfigRepository({
@@ -1878,6 +1899,7 @@ export function createLocalServices(options: {
     anthropicAccount: anthropicAccountService,
     githubCopilotAccount: githubCopilotAccountService,
     googleAiPlanAccount: googleAiPlanAccountService,
+    externalAccount: externalAccountService,
     modelSelectionConfiguredDefaultSource,
     disposeModelSelectionConfiguredDefaultSource: () =>
       modelSelectionConfiguredDefaultSource.dispose(),
@@ -1899,6 +1921,7 @@ export function createLocalServices(options: {
       anthropicAccountService.dispose();
       githubCopilotAccountService.dispose();
       googleAiPlanAccountService.dispose();
+      externalAccountService.dispose();
     },
   });
   handleOAuthProviderLogout = createOAuthProviderLogoutHandler({
@@ -2578,6 +2601,12 @@ export function createLocalServices(options: {
     resolveAnthropicAccountRequestAuth: () => anthropicAccountService.resolveRequestAuth(),
     resolveGithubCopilotAccountRequestAuth: () => githubCopilotAccountService.resolveRequestAuth(),
     resolveGoogleAiPlanAccountRequestAuth: () => googleAiPlanAccountService.resolveRequestAuth(),
+    resolveExternalAccountRequestAuth: async (provider, input) => {
+      if (!isExternalAccountProviderKey(provider)) {
+        throw new Error(`Unknown external account provider: ${provider}`);
+      }
+      return externalAccountService.resolveRequestAuth(provider, input);
+    },
     readRequestVerificationConfig: () =>
       codingPlanSubscriptionService.getRequestVerificationConfig(),
     ...(modelSelectionReadinessSource ? { modelSelectionReadinessSource } : {}),

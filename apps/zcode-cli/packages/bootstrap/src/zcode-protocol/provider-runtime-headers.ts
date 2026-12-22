@@ -48,6 +48,9 @@ export function createProviderRuntimeHeadersPort(
             ...(input.anthropicAccount ? { anthropicAccount: true as const } : {}),
             ...(input.githubCopilotAccount ? { githubCopilotAccount: true as const } : {}),
             ...(input.googleAiPlanAccount ? { googleAiPlanAccount: true as const } : {}),
+            ...(input.externalAccountProvider
+              ? { externalAccountProvider: input.externalAccountProvider }
+              : {}),
             ...(input.expectedAccountScope
               ? { expectedAccountScope: input.expectedAccountScope }
               : {}),

@@ -226,7 +226,8 @@ export class AiSdkModelAdapter {
             providerConfig.access.type === "openai-account" ||
             providerConfig.access.type === "anthropic-account" ||
             providerConfig.access.type === "github-copilot-account" ||
-            providerConfig.access.type === "google-ai-plan-account"
+            providerConfig.access.type === "google-ai-plan-account" ||
+            providerConfig.access.type === "external-account"
           ? (contextRefreshRuntimeHeadersBeforeAttempt ??
             (async () => {
               throw new ModelProtocolError(
@@ -281,6 +282,10 @@ export class AiSdkModelAdapter {
                     : {}),
                   ...(providerConfig.access.type === "google-ai-plan-account"
                     ? { googleAiPlanAccount: true as const }
+                    : {}),
+                  ...(providerConfig.access.type === "external-account" &&
+                  providerConfig.access.provider
+                    ? { externalAccountProvider: providerConfig.access.provider }
                     : {}),
                 }),
             }
@@ -422,6 +427,8 @@ function hasRequestAuth(
   requestAuth: ModelRequestAuth | undefined,
 ): requestAuth is ModelRequestAuth {
   if (requestAuth?.apiKey?.trim()) return true;
+  if (requestAuth?.providerCredentials && Object.keys(requestAuth.providerCredentials).length > 0)
+    return true;
   return Object.values(requestAuth?.headers ?? {}).some((value) => value.trim().length > 0);
 }
 

@@ -95,6 +95,8 @@ export interface ModelInvocationContext {
     githubCopilotAccount?: true;
     /** Google AI Ultra 套餐 Google OAuth 登录 Provider 的请求期凭据。 */
     googleAiPlanAccount?: true;
+    /** 独立外部账号 Provider 标识；由 Host 解析当前凭据。 */
+    externalAccountProvider?: string;
     expectedAccountScope?: string;
     rejectedProjectTokenFingerprint?: string;
     attempt: number;
@@ -115,6 +117,10 @@ export interface ModelRequestAuth {
   apiKey?: string;
   apiKeyId?: string;
   headers?: Record<string, string>;
+  /** 动态 Provider 端点（独立外部账号）；仅本次请求生效。 */
+  baseURL?: string;
+  /** 临时外部凭据（如 AWS SSO）；仅驻留内存，不得写入日志或配置。 */
+  providerCredentials?: Record<string, string>;
 }
 
 export interface ModelRequestAuthSourceInput {

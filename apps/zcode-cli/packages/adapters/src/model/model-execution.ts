@@ -5,9 +5,11 @@ import { withoutRequestVerificationHeaders } from "@zcode/shared";
 // ============================================================
 
 import { createAnthropic } from "@ai-sdk/anthropic";
+import { createAmazonBedrock } from "@ai-sdk/amazon-bedrock";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { createOpenAI } from "@ai-sdk/openai";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
+import { createGitLab } from "gitlab-ai-provider";
 import type { LanguageModel } from "ai";
 import {
   compileModelOptionMaps,
@@ -38,7 +40,7 @@ import {
   withoutContextOwnedModelHeaders,
 } from "./model-request-headers.js";
 
-export type AiSdkProviderKind = "openai" | "anthropic" | "openai-compatible" | "google";
+export type AiSdkProviderKind = "openai" | "anthropic" | "openai-compatible" | "google" | "bedrock";
 
 /** Google 两个协议共用 `kind: "google"`，由 providerOptions.apiFormat 区分；见 google-gemini-protocols.md §2。 */
 export const GOOGLE_INTERACTIONS_API_FORMAT = "google-interactions";
@@ -56,6 +58,8 @@ interface AiSdkProviderConfig {
   headers?: Record<string, string>;
   providerOptions?: Record<string, unknown>;
   name?: string;
+  externalProvider?: string;
+  providerCredentials?: Record<string, string>;
 }
 
 export interface AiSdkModelExecutionConfig {
@@ -337,6 +341,41 @@ export class AiSdkModelExecution {
           })
         : fetch;
 
+    if (providerConfig.externalProvider === "gitlab-duo") {
+      const gitlab = createGitLab({
+        apiKey,
+        instanceUrl: providerConfig.baseURL,
+        fetch: optionFetch,
+        headers,
+        aiGatewayHeaders: headers,
+      });
+      return ((modelId: string) => gitlab.agenticChat(modelId)) as unknown as LanguageModelFactory;
+    }
+    if (providerConfig.externalProvider === "google-vertex") {
+      if (providerConfig.kind === "anthropic") {
+        const provider = createAnthropic({
+          apiKey: "external-account",
+          baseURL: providerConfig.baseURL,
+          fetch: createAnthropicVertexFetch(createAnthropicCompatFetch(optionFetch)),
+          headers,
+        });
+        return provider as LanguageModelFactory;
+      }
+      if (providerConfig.kind === "google") {
+        const provider = createGoogleGenerativeAI({
+          apiKey: apiKey ?? "external-account",
+          baseURL: providerConfig.baseURL,
+          fetch: createGoogleVertexFetch(optionFetch),
+          headers,
+        });
+        return (
+          providerConfig.providerOptions?.apiFormat === GOOGLE_INTERACTIONS_API_FORMAT
+            ? (modelId: string) => provider.interactions(modelId)
+            : (modelId: string) => provider(modelId)
+        ) as LanguageModelFactory;
+      }
+    }
+
     switch (providerConfig.kind) {
       case "openai": {
         const provider = createOpenAI({
@@ -352,7 +391,8 @@ export class AiSdkModelExecution {
         const headerOnlyAccount = providerConfig.access?.type === "deepseek-account";
         const bearerAccount =
           providerConfig.access?.type === "anthropic-account" ||
-          providerConfig.access?.type === "github-copilot-account";
+          providerConfig.access?.type === "github-copilot-account" ||
+          providerConfig.access?.type === "external-account";
         const provider = createAnthropic({
           // DeepSeek 账户 token 只走 x-dsh-auth-token；Anthropic OAuth 走请求期注入的
           // Authorization + anthropic-beta。SDK 需要一个非空 key 才构造 factory，
@@ -409,6 +449,31 @@ export class AiSdkModelExecution {
             : (modelId: string) => provider(modelId)
         ) as LanguageModelFactory;
       }
+
+      case "bedrock": {
+        const credentials = providerConfig.providerCredentials;
+        const region =
+          credentials?.region ??
+          (() => {
+            const match = /bedrock-runtime\.([^.]+)\./.exec(providerConfig.baseURL);
+            return match?.[1] ?? "us-east-1";
+          })();
+        const provider = createAmazonBedrock({
+          region,
+          ...(apiKey
+            ? { apiKey }
+            : credentials
+              ? {
+                  accessKeyId: credentials.accessKeyId ?? "",
+                  secretAccessKey: credentials.secretAccessKey ?? "",
+                  ...(credentials.sessionToken ? { sessionToken: credentials.sessionToken } : {}),
+                }
+              : {}),
+          fetch: optionFetch,
+          headers,
+        });
+        return provider as unknown as LanguageModelFactory;
+      }
     }
   }
 
@@ -446,6 +511,8 @@ function toAiSdkProviderConfig(
   providerId: string,
   config: RegistryProviderConfig,
 ): AiSdkProviderConfig {
+  const externalProvider =
+    config.access?.type === "external-account" ? config.access.provider : undefined;
   const common = {
     ...(isApiKeyAccess(config.access) && config.access.apiKey
       ? { apiKey: config.access.apiKey }
@@ -454,7 +521,11 @@ function toAiSdkProviderConfig(
     ...(config.api.headers ? { headers: { ...config.api.headers } } : {}),
     providerOptions: { apiFormat: config.api.type },
     access: config.access,
+    ...(externalProvider ? { externalProvider } : {}),
   };
+  if (externalProvider === "amazon-bedrock") {
+    return { kind: "bedrock", ...common };
+  }
   switch (config.api.type) {
     case "anthropic-messages":
       return { kind: "anthropic", ...common };
@@ -527,12 +598,17 @@ function applyModelRequestAuth(
     providerConfig.access.type === "openai-account" ||
     providerConfig.access.type === "anthropic-account" ||
     providerConfig.access.type === "github-copilot-account" ||
-    providerConfig.access.type === "google-ai-plan-account"
+    providerConfig.access.type === "google-ai-plan-account" ||
+    providerConfig.access.type === "external-account"
       ? withoutModelAuthHeaders(staticHeaders)
       : staticHeaders;
   return {
     ...providerConfig,
     ...(requestAuth.apiKey ? { apiKey: requestAuth.apiKey } : {}),
+    ...(requestAuth.baseURL ? { baseURL: requestAuth.baseURL } : {}),
+    ...(requestAuth.providerCredentials
+      ? { providerCredentials: { ...requestAuth.providerCredentials } }
+      : {}),
     headers: mergeModelRequestHeaders(headers, requestAuth.headers),
   };
 }
@@ -581,6 +657,50 @@ function createAnthropicOAuthFetch(fetchImpl: ProviderFetch): ProviderFetch {
     const request = new Request(input, init);
     request.headers.delete("x-api-key");
     return fetchImpl(request);
+  };
+}
+
+/** Google Vertex：把 Google SDK 的 x-goog-api-key 改为 Host 注入的 Bearer token。 */
+function createGoogleVertexFetch(fetchImpl: ProviderFetch): ProviderFetch {
+  return async (input, init) => {
+    const request = new Request(input, init);
+    if (request.headers.get("authorization")) {
+      // OAuth 模式 Host 已注入 Bearer；SDK 追加的 x-goog-api-key 不能覆盖 Authorization。
+      request.headers.delete("x-goog-api-key");
+    }
+    return fetchImpl(request);
+  };
+}
+
+/** Vertex Anthropic 使用 rawPredict/streamRawPredict 路径与 anthropic_version 字段。 */
+function createAnthropicVertexFetch(fetchImpl: ProviderFetch): ProviderFetch {
+  return async (input, init) => {
+    const request = new Request(input, init);
+    request.headers.delete("x-api-key");
+    const url = new URL(request.url);
+    if (!url.pathname.endsWith("/messages")) return fetchImpl(request);
+    const rawBody = await request.clone().text();
+    let body: Record<string, unknown> | undefined;
+    try {
+      const parsed: unknown = JSON.parse(rawBody);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        body = { ...(parsed as Record<string, unknown>) };
+      }
+    } catch {
+      body = undefined;
+    }
+    const model = typeof body?.model === "string" ? body.model : "";
+    if (!body || !model) return fetchImpl(request);
+    const stream = body.stream === true;
+    delete body.model;
+    body.anthropic_version ??= "vertex-2023-10-16";
+    url.pathname = `${url.pathname.slice(0, -"/messages".length)}/${encodeURIComponent(model)}:${stream ? "streamRawPredict" : "rawPredict"}`;
+    const rewritten = new Request(url.toString(), {
+      method: request.method,
+      headers: request.headers,
+      body: JSON.stringify(body),
+    });
+    return fetchImpl(rewritten);
   };
 }
 

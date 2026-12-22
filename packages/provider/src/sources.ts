@@ -1,6 +1,7 @@
 import {
   AnthropicAccountAccessConfig,
   DeepseekAccountAccessConfig,
+  ExternalAccountAccessConfig,
   GithubCopilotAccountAccessConfig,
   GoogleAiPlanAccountAccessConfig,
   OpenaiAccountAccessConfig,
@@ -111,6 +112,19 @@ export function createFailClosedAccountProviderConfigSnapshot(
             providerId,
             new ProviderConfig({
               access: new GoogleAiPlanAccountAccessConfig({ entitled: false }),
+            }),
+          ] as const,
+        ];
+      }
+      if (access?.type === "external-account") {
+        return [
+          [
+            providerId,
+            new ProviderConfig({
+              access: new ExternalAccountAccessConfig({
+                provider: access.provider,
+                entitled: false,
+              }),
             }),
           ] as const,
         ];

@@ -32,6 +32,7 @@ import {
   ProviderGoogleAiPlanAccountSection,
   ProviderModelsSection,
   ProviderDeepseekAccountSection,
+  ProviderExternalAccountSection,
   ProviderOpenaiAccountSection,
   ProviderOpencodeAccountSection,
 } from "./ProviderCardSections.js";
@@ -202,6 +203,9 @@ export function InlineEditableProviderCard({
     provider.config.api?.type ?? "anthropic-messages",
   );
   const [baseUrlValue, setBaseUrlValue] = useState(provider.config.api?.baseUrl ?? "");
+  const [logoKey, setLogoKey] = useState<string | null>(
+    provider.config.logo?.type === "builtin" ? provider.config.logo.key : null,
+  );
   const [providerPresetId, setProviderPresetId] = useState(() =>
     resolveProviderPresetId({
       baseUrl: provider.config.api?.baseUrl ?? undefined,
@@ -247,6 +251,7 @@ export function InlineEditableProviderCard({
   };
   const draftRef = useRef<ProviderDraftValues>({
     nameValue: getProviderFormLabel(provider),
+    logoKey: provider.config.logo?.type === "builtin" ? provider.config.logo.key : null,
     apiFormat: provider.config.api?.type ?? "anthropic-messages",
     baseUrlValue: provider.config.api?.baseUrl ?? "",
     apiKeyValue: getProviderFormApiKey(provider),
@@ -257,6 +262,8 @@ export function InlineEditableProviderCard({
     const resolvedBaseUrl = provider.config.api?.baseUrl ?? "";
     const resolvedApiKey = getProviderFormApiKey(provider);
     const resolvedLabel = getProviderFormLabel(provider);
+    const resolvedLogoKey =
+      provider.config.logo?.type === "builtin" ? provider.config.logo.key : null;
     if (providerIdRef.current !== provider.providerId) {
       providerIdRef.current = provider.providerId;
       nameEditProviderIdRef.current = null;
@@ -280,6 +287,7 @@ export function InlineEditableProviderCard({
       apply(value);
     };
     syncField("nameValue", resolvedLabel, setNameValue);
+    syncField("logoKey", resolvedLogoKey, setLogoKey);
     syncField("apiFormat", resolvedApiFormat, setApiFormat);
     syncField("baseUrlValue", resolvedBaseUrl, setBaseUrlValue);
     syncField("apiKeyValue", resolvedApiKey, setApiKeyValue);
@@ -626,10 +634,23 @@ export function InlineEditableProviderCard({
       if (presetId === CUSTOM_PROVIDER_PRESET_ID) return;
       const preset = findProviderPresetById(presetId);
       if (!preset) return;
-      handleBaseUrlValueChange(preset.baseUrl);
-      handleApiFormatChange(preset.apiType);
+      // 预设选择是明确的身份切换：自动同步使用名称、品牌图标、URL 与协议到同一个草稿事务，
+      // 避免左侧导航仍显示“新供应商”和默认图标。
+      markDraftDirty("nameValue");
+      draftRef.current.nameValue = preset.label;
+      setNameValue(preset.label);
+      markDraftDirty("logoKey");
+      draftRef.current.logoKey = preset.logoKey;
+      setLogoKey(preset.logoKey);
+      markDraftDirty("baseUrlValue");
+      draftRef.current.baseUrlValue = preset.baseUrl;
+      setBaseUrlValue(preset.baseUrl);
+      markDraftDirty("apiFormat");
+      draftRef.current.apiFormat = preset.apiType;
+      setApiFormat(preset.apiType);
+      void commitPendingDraft("provider-preset-change", true).catch(() => undefined);
     },
-    [handleApiFormatChange, handleBaseUrlValueChange],
+    [commitPendingDraft, markDraftDirty],
   );
 
   const handleApiKeyBlur = useCallback(() => {
@@ -793,7 +814,8 @@ export function InlineEditableProviderCard({
     });
   }, [onDelete]);
 
-  const headerProviderName = providerDisplayName;
+  const headerProviderName = nameValue.trim() || providerDisplayName;
+  const headerLogo = logoKey ? { type: "builtin" as const, key: logoKey } : provider.config.logo;
   const isAccountProvider = provider.config.access?.type === "zhipu-account";
   const isOpencodeAccountProvider = provider.config.access?.type === "opencode-account";
   const isDeepseekAccountProvider = provider.config.access?.type === "deepseek-account";
@@ -801,6 +823,7 @@ export function InlineEditableProviderCard({
   const isAnthropicAccountProvider = provider.config.access?.type === "anthropic-account";
   const isGithubCopilotAccountProvider = provider.config.access?.type === "github-copilot-account";
   const isGoogleAiPlanAccountProvider = provider.config.access?.type === "google-ai-plan-account";
+  const isExternalAccountProvider = provider.config.access?.type === "external-account";
   const isApiKeyProvider = isApiKeyAccess(provider.config.access);
   const effectiveHeaderVisible = headerVisible && statusSection === undefined;
 
@@ -809,7 +832,7 @@ export function InlineEditableProviderCard({
       {effectiveHeaderVisible ? (
         <ProviderCardHeader
           providerName={headerProviderName}
-          logo={provider.config.logo}
+          logo={headerLogo}
           editingName={editingName}
           nameValue={nameValue}
           nameEditable={nameEditable}
@@ -868,7 +891,8 @@ export function InlineEditableProviderCard({
         isOpenaiAccountProvider ||
         isAnthropicAccountProvider ||
         isGithubCopilotAccountProvider ||
-        isGoogleAiPlanAccountProvider ? null : (
+        isGoogleAiPlanAccountProvider ||
+        isExternalAccountProvider ? null : (
           <ProviderConnectionSection
             provider={provider}
             readOnly={readOnlyEndpoints}
@@ -901,6 +925,12 @@ export function InlineEditableProviderCard({
           <ProviderGithubCopilotAccountSection providerId={provider.providerId} />
         ) : provider.config.access?.type === "google-ai-plan-account" ? (
           <ProviderGoogleAiPlanAccountSection providerId={provider.providerId} />
+        ) : provider.config.access?.type === "external-account" &&
+          provider.config.access.provider ? (
+          <ProviderExternalAccountSection
+            providerId={provider.providerId}
+            providerKey={provider.config.access.provider}
+          />
         ) : isApiKeyProvider ? (
           <ProviderApiKeySection
             apiKeyValue={apiKeyValue}

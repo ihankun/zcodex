@@ -9,3 +9,9 @@ declare module "*?url" {
   const src: string;
   export default src;
 }
+
+// Vite 的 `?raw` 资源导入，返回原始文本内容。
+declare module "*?raw" {
+  const content: string;
+  export default content;
+}

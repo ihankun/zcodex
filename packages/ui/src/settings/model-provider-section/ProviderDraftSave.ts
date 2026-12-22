@@ -6,6 +6,7 @@ import {
 
 export interface ProviderDraftValues {
   nameValue: string;
+  logoKey: string | null;
   apiFormat: ProviderApiType;
   baseUrlValue: string;
   apiKeyValue: string;
@@ -47,13 +48,16 @@ export function resolvePendingProviderDraftSave({
   // ID 和默认协议只用于空配置的表单展示，不是用户覆盖；脏检查与表单初始化必须同源。
   // 名称只在 Enter/失焦确认；连接的闲时保存、测试和卸载不能夹带未确认的名称。
   const labelChanged = nameConfirmed && label !== getProviderFormLabel(provider);
+  const logoKey = draft.logoKey?.trim() || null;
+  const currentLogoKey = provider.config.logo?.type === "builtin" ? provider.config.logo.key : null;
+  const logoChanged = !readOnlyEndpoints && logoKey !== currentLogoKey;
   const typeChanged =
     !readOnlyEndpoints && draft.apiFormat !== (provider.config.api?.type ?? "anthropic-messages");
   const urlChanged = !readOnlyEndpoints && baseURL !== (provider.config.api?.baseUrl ?? "");
   const keyChanged =
     isApiKeyAccess(provider.config.access) &&
     draft.apiKeyValue !== (provider.config.access.apiKey ?? "");
-  if (!labelChanged && !typeChanged && !urlChanged && !keyChanged) return null;
+  if (!labelChanged && !logoChanged && !typeChanged && !urlChanged && !keyChanged) return null;
 
   // 表单只拥有名称、连接类型、地址和 Key；重建整个 api 会删除隐藏 headers，
   // 保存 Effective 对象又会把继承字段物化。分别在各自基线上只应用修改过的叶子。
@@ -67,14 +71,17 @@ export function resolvePendingProviderDraftSave({
     keyChanged && isApiKeyAccess(provider.config.access)
       ? { ...provider.config.access, apiKey: draft.apiKeyValue }
       : provider.config.access;
+  const logo = logoKey ? ({ type: "builtin" as const, key: logoKey } as const) : null;
   const config = {
     ...provider.config,
+    ...(logoChanged ? { logo } : {}),
     access,
     api,
   };
 
   const personalConfig = {
     ...provider.personalConfig,
+    ...(logoChanged ? { logo } : {}),
     ...(keyChanged && isApiKeyAccess(provider.config.access)
       ? {
           access: {
@@ -89,7 +96,7 @@ export function resolvePendingProviderDraftSave({
       : {}),
   };
 
-  if (!labelChanged && JSON.stringify(config) === JSON.stringify(provider.config)) {
+  if (!labelChanged && !logoChanged && JSON.stringify(config) === JSON.stringify(provider.config)) {
     return null;
   }
   return {

@@ -2957,6 +2957,8 @@ export const zcodeProviderRuntimeHeadersRequestParamsSchema = z
     githubCopilotAccount: z.literal(true).optional(),
     /** Google AI Ultra 套餐 Google OAuth 登录 Provider 的请求期凭据；与账号套餐 access 互斥。 */
     googleAiPlanAccount: z.literal(true).optional(),
+    /** 独立外部账号 Provider 标识；由 Host 解析当前 token/headers/baseURL。 */
+    externalAccountProvider: nonEmptyString.optional(),
     expectedAccountScope: z
       .string()
       .regex(/^[a-f0-9]{64}$/)
@@ -3011,6 +3013,10 @@ export const zcodeProviderRuntimeHeadersResponseSchema = z.discriminatedUnion("h
             .regex(/^[a-f0-9]{64}$/)
             .optional(),
           headers: z.record(nonEmptyString, nonEmptyString).optional(),
+          /** 独立外部账号的动态端点；仅本次请求生效。 */
+          baseURL: z.string().url().optional(),
+          /** 独立外部账号的临时凭据（如 AWS SSO）；仅本地 Host→Agent RPC 传输。 */
+          providerCredentials: z.record(nonEmptyString, nonEmptyString).optional(),
         })
         .strict(),
       errorMessage: nonEmptyString.optional(),

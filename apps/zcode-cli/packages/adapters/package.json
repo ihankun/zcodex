@@ -109,6 +109,7 @@
     "lint:fix": "oxlint --write src"
   },
   "dependencies": {
+    "@ai-sdk/amazon-bedrock": "4.0.80",
     "@ai-sdk/anthropic": "3.0.81",
     "@ai-sdk/google": "3.0.152",
     "@ai-sdk/openai": "^3.0.58",
@@ -123,6 +124,7 @@
     "ai": "6.0.193",
     "cheerio": "^1.0.0",
     "chokidar": "4.0.3",
+    "gitlab-ai-provider": "6.25.1",
     "iconv-lite": "0.7.2",
     "jimp": "^1.6.1",
     "koffi": "2.15.6",

@@ -15,6 +15,10 @@ export interface AccountRequestAuthMaterial {
   apiKey?: string;
   apiKeyId?: string;
   headers?: Record<string, string>;
+  /** 动态 Provider 端点（独立外部账号）；仅本次请求生效。 */
+  baseURL?: string;
+  /** 仅内部请求期临时外部凭据（如 AWS SSO），不得写入配置或日志。 */
+  providerCredentials?: Record<string, string>;
   accountScope?: string;
 }
 

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "revision": 60,
+  "revision": 61,
   "config": {
     "providerConfigRules": {
       "templateRules": [
@@ -1382,6 +1382,106 @@
               "type": "builtin",
               "key": "opencode"
             }
+          }
+        },
+        {
+          "templateId": "xai-supergrok",
+          "templateNameMap": { "zh-CN": "xAI SuperGrok", "en-US": "xAI SuperGrok" },
+          "config": {
+            "access": { "type": "external-account", "provider": "xai-supergrok" },
+            "api": { "type": "openai-responses", "baseUrl": "https://api.x.ai/v1" },
+            "builtinModelIds": [],
+            "logo": { "type": "builtin", "key": "xai" }
+          }
+        },
+        {
+          "templateId": "poe-account",
+          "templateNameMap": { "zh-CN": "Poe", "en-US": "Poe" },
+          "config": {
+            "access": { "type": "external-account", "provider": "poe" },
+            "api": { "type": "openai-chat-completions", "baseUrl": "https://api.poe.com/v1" },
+            "builtinModelIds": [],
+            "logo": { "type": "builtin", "key": "poe" }
+          }
+        },
+        {
+          "templateId": "digitalocean-account",
+          "templateNameMap": { "zh-CN": "DigitalOcean", "en-US": "DigitalOcean" },
+          "config": {
+            "access": { "type": "external-account", "provider": "digitalocean" },
+            "api": { "type": "openai-chat-completions", "baseUrl": "https://inference.do-ai.run/v1" },
+            "builtinModelIds": [],
+            "logo": { "type": "builtin", "key": "digitalocean" }
+          }
+        },
+        {
+          "templateId": "gitlab-duo-account",
+          "templateNameMap": { "zh-CN": "GitLab Duo", "en-US": "GitLab Duo" },
+          "config": {
+            "access": { "type": "external-account", "provider": "gitlab-duo" },
+            "api": { "type": "openai-chat-completions", "baseUrl": "https://gitlab.com" },
+            "builtinModelIds": [],
+            "logo": { "type": "builtin", "key": "gitlab" }
+          }
+        },
+        {
+          "templateId": "snowflake-cortex-account",
+          "templateNameMap": { "zh-CN": "Snowflake Cortex", "en-US": "Snowflake Cortex" },
+          "config": {
+            "access": { "type": "external-account", "provider": "snowflake-cortex" },
+            "api": { "type": "openai-chat-completions", "baseUrl": "https://account.snowflakecomputing.com/api/v2/cortex/v1" },
+            "builtinModelIds": [],
+            "logo": { "type": "builtin", "key": "snowflake" }
+          }
+        },
+        {
+          "templateId": "azure-account",
+          "templateNameMap": { "zh-CN": "Azure", "en-US": "Azure" },
+          "config": {
+            "access": { "type": "external-account", "provider": "azure" },
+            "api": { "type": "openai-chat-completions", "baseUrl": "https://resource.openai.azure.com/openai/v1" },
+            "builtinModelIds": [],
+            "logo": { "type": "builtin", "key": "azure" }
+          }
+        },
+        {
+          "templateId": "google-vertex-account",
+          "templateNameMap": { "zh-CN": "Google Vertex AI", "en-US": "Google Vertex AI" },
+          "config": {
+            "access": { "type": "external-account", "provider": "google-vertex" },
+            "api": { "type": "google-generative-ai", "baseUrl": "https://aiplatform.googleapis.com/v1beta1" },
+            "builtinModelIds": [],
+            "logo": { "type": "builtin", "key": "google-vertex" }
+          }
+        },
+        {
+          "templateId": "amazon-bedrock-account",
+          "templateNameMap": { "zh-CN": "Amazon Bedrock", "en-US": "Amazon Bedrock" },
+          "config": {
+            "access": { "type": "external-account", "provider": "amazon-bedrock" },
+            "api": { "type": "openai-chat-completions", "baseUrl": "https://bedrock-runtime.us-east-1.amazonaws.com" },
+            "builtinModelIds": [],
+            "logo": { "type": "builtin", "key": "amazon-bedrock" }
+          }
+        },
+        {
+          "templateId": "litellm-account",
+          "templateNameMap": { "zh-CN": "LiteLLM", "en-US": "LiteLLM" },
+          "config": {
+            "access": { "type": "external-account", "provider": "litellm" },
+            "api": { "type": "openai-chat-completions", "baseUrl": "http://localhost:4000/v1" },
+            "builtinModelIds": [],
+            "logo": { "type": "builtin", "key": "litellm" }
+          }
+        },
+        {
+          "templateId": "claude-agent-account",
+          "templateNameMap": { "zh-CN": "Claude Agent", "en-US": "Claude Agent" },
+          "config": {
+            "access": { "type": "external-account", "provider": "claude-agent" },
+            "api": { "type": "anthropic-messages", "baseUrl": "https://api.anthropic.com/v1" },
+            "builtinModelIds": [],
+            "logo": { "type": "builtin", "key": "claude-agent" }
           }
         }
       ],

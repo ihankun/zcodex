@@ -243,6 +243,7 @@ export function ProviderTemplatePicker({
   onConnectAnthropic,
   onConnectGithubCopilot,
   onConnectGoogleAiPlan,
+  onConnectExternalAccount,
   creating,
 }: {
   templates: ProviderSettingsView["providerTemplates"];
@@ -263,6 +264,8 @@ export function ProviderTemplatePicker({
   onConnectGithubCopilot?: (templateId: string) => void;
   /** Google AI Ultra 套餐 Google OAuth 登录模板：先授权，成功后再创建 Provider。 */
   onConnectGoogleAiPlan?: (templateId: string) => void;
+  /** 独立外部账号 Provider 模板：按 access.provider 打开对应登录/连接流程。 */
+  onConnectExternalAccount?: (providerKey: string) => void;
   creating: boolean;
 }) {
   const { intl, locale } = useZCodeIntl();
@@ -298,6 +301,18 @@ export function ProviderTemplatePicker({
     : null;
   const customLabel = intl.formatMessage({ id: "settings.modelProvider.newProviderName" });
   const resolveTemplateDescription = (template: ProviderTemplate) => {
+    if (template.config.access?.type === "external-account") {
+      return intl.formatMessage(
+        { id: "settings.modelProvider.externalAccount.loginDescription" },
+        {
+          provider: resolveProviderTemplateName(
+            template.templateId,
+            template,
+            toZhOrEnLocale(locale),
+          ),
+        },
+      );
+    }
     const accountKind = resolveTemplateAccountKind(template);
     if (accountKind === "opencode") {
       return intl.formatMessage({ id: "settings.modelProvider.opencodeAccount.browserLogin" });
@@ -352,6 +367,12 @@ export function ProviderTemplatePicker({
     }
   };
   const activateTemplate = (template: ProviderTemplate) => {
+    if (template.config.access?.type === "external-account" && template.config.access.provider) {
+      if (onConnectExternalAccount) {
+        onConnectExternalAccount(template.config.access.provider);
+        return;
+      }
+    }
     const accountKind = resolveTemplateAccountKind(template);
     if (accountKind === "opencode" && onConnectOpencode) {
       onConnectOpencode(template.templateId);

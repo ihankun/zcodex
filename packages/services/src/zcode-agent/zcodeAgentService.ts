@@ -1185,6 +1185,11 @@ interface CreateZCodeAgentServiceBaseOptions extends Omit<
   resolveGoogleAiPlanAccountRequestAuth?: (
     providerId: string,
   ) => Promise<AccountRequestAuthMaterial | undefined>;
+  /** 独立外部账号 Provider 的请求期凭据解析。 */
+  resolveExternalAccountRequestAuth?: (
+    providerKey: string,
+    input: { readonly providerId: string; readonly modelId?: string },
+  ) => Promise<AccountRequestAuthMaterial | undefined>;
   /** Desktop Host 请求 Main 登记 Agent 已授权的精确本地视频路径。 */
   authorizeLocalMediaPreviewPath?: (path: string) => Promise<string>;
   modelSelectionReadinessSource?: ModelSelectionReadinessSource;
@@ -1773,6 +1778,7 @@ export function createZCodeAgentService(
   const resolveAnthropicAccountRequestAuth = options?.resolveAnthropicAccountRequestAuth;
   const resolveGithubCopilotAccountRequestAuth = options?.resolveGithubCopilotAccountRequestAuth;
   const resolveGoogleAiPlanAccountRequestAuth = options?.resolveGoogleAiPlanAccountRequestAuth;
+  const resolveExternalAccountRequestAuth = options?.resolveExternalAccountRequestAuth;
   const accountProviderConfigSource = options?.accountProviderConfigSource;
   const modelSelectionReadinessSource = options?.modelSelectionReadinessSource;
   const sessionRuntimePreferencesAuthority = options?.sessionRuntimePreferencesAuthority ?? "local";
@@ -1872,6 +1878,15 @@ export function createZCodeAgentService(
         throw new Error("Google AI Ultra account request auth resolver is unavailable");
       }
       return resolveGoogleAiPlanAccountRequestAuth(request.providerId);
+    }
+    if (request.externalAccountProvider) {
+      if (!resolveExternalAccountRequestAuth) {
+        throw new Error("External account request auth resolver is unavailable");
+      }
+      return resolveExternalAccountRequestAuth(request.externalAccountProvider, {
+        providerId: request.providerId,
+        modelId: request.modelSelection.modelId,
+      });
     }
     if (!request.accountAccess || !accountRequestAuthService) {
       return undefined;
@@ -1985,6 +2000,7 @@ export function createZCodeAgentService(
         pending.request.anthropicAccount ||
         pending.request.githubCopilotAccount ||
         pending.request.googleAiPlanAccount ||
+        pending.request.externalAccountProvider ||
         (accountRequestAuthService &&
           access &&
           !requiresRequestVerification(access, pending.request.requestVerificationConfig))
