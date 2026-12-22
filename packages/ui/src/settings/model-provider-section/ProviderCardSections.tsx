@@ -20,6 +20,8 @@ import {
   TID_MODEL_PROVIDER_MODEL_INPUT,
   TID_MODEL_PROVIDER_NAME_EDIT_BUTTON,
   TID_MODEL_PROVIDER_NAME_INPUT,
+  TID_MODEL_PROVIDER_PRESET_ITEM,
+  TID_MODEL_PROVIDER_PRESET_TRIGGER,
   testId,
 } from "@zcode/shared/test-ids";
 import {
@@ -41,6 +43,13 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu.js";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { useServices } from "@/hooks/useServices.js";
 import { usePlatform } from "@/hooks/usePlatform.js";
@@ -59,6 +68,10 @@ import {
 import { SortableProviderModelList } from "@/settings/model-provider-section/SortableProviderModelList.js";
 import { useProviderModelDraft } from "@/settings/model-provider-section/useProviderModelDraft.js";
 import { ProviderLogo } from "@/settings/model-provider-section/ProviderLogo.js";
+import {
+  CUSTOM_PROVIDER_PRESET_ID,
+  PROVIDER_PRESETS,
+} from "@/settings/model-provider-section/providerPresets.js";
 import type { ProviderConfigObject } from "@zcode/provider";
 
 export {
@@ -198,6 +211,9 @@ export function ProviderConnectionSection({
   readOnly,
   apiFormat,
   baseUrlValue,
+  showProviderPresets,
+  providerPresetId,
+  onProviderPresetChange,
   onApiFormatChange,
   onBaseUrlChange,
   onBaseUrlBlur,
@@ -209,6 +225,9 @@ export function ProviderConnectionSection({
   readOnly?: boolean;
   apiFormat: ProviderApiType;
   baseUrlValue: string;
+  showProviderPresets?: boolean;
+  providerPresetId?: string;
+  onProviderPresetChange?: (presetId: string) => void;
   onApiFormatChange: (value: ProviderApiType) => void;
   onBaseUrlChange: (value: string) => void;
   onBaseUrlBlur: () => void;
@@ -259,6 +278,42 @@ export function ProviderConnectionSection({
 
   return (
     <>
+      {showProviderPresets && onProviderPresetChange ? (
+        <div>
+          <label className="mb-1 block text-ui-base text-foreground-subtle">
+            {intl.formatMessage({ id: "settings.modelProvider.providerPreset" })}
+          </label>
+          <Select
+            value={providerPresetId ?? CUSTOM_PROVIDER_PRESET_ID}
+            onValueChange={onProviderPresetChange}
+          >
+            <SelectTrigger
+              data-testid={TID_MODEL_PROVIDER_PRESET_TRIGGER}
+              size="lg"
+              className="w-full justify-between"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent align="start">
+              <SelectItem
+                value={CUSTOM_PROVIDER_PRESET_ID}
+                data-testid={testId(TID_MODEL_PROVIDER_PRESET_ITEM, CUSTOM_PROVIDER_PRESET_ID)}
+              >
+                {intl.formatMessage({ id: "settings.modelProvider.providerPreset.custom" })}
+              </SelectItem>
+              {PROVIDER_PRESETS.map((preset) => (
+                <SelectItem
+                  key={preset.id}
+                  value={preset.id}
+                  data-testid={testId(TID_MODEL_PROVIDER_PRESET_ITEM, preset.id)}
+                >
+                  {preset.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      ) : null}
       <div>
         <label className="mb-1 block text-ui-base text-foreground-subtle">
           {intl.formatMessage({ id: "settings.modelProvider.baseUrl" })}

@@ -2780,3 +2780,8 @@ exceptions:
     paths:
       - packages/services/src/model-provider/googleAiPlanAccountService.ts
     reason: Google AI Ultra 套餐的 Google OAuth + PKCE + DPoP 登录、token 刷新与凭据管理需要独立 Host 服务边界（docs/specs/google-ai-plan-account-provider.md）；并入 accountProviderConnectionResolver 会把 OAuth 状态机与套餐解析混在一起。该文件只复用 services 现有凭据与 logger 入口，不新增依赖方向；接管整个 services 未受管模块不在本次范围内。
+  - id: custom-provider-presets-unmanaged-new-file
+    rule: unmanaged-new-file
+    paths:
+      - packages/ui/src/settings/model-provider-section/providerPresets.ts
+    reason: 自定义供应商预设表是从 opencodex models.dev 纯 API Key 供应商目录迁移的静态数据（docs/specs/custom-provider-provider-presets.md）；只被自定义 Provider 连接表单读取，不改变状态所有权或依赖方向。接管整个 ui 未受管模块不在本次范围内。

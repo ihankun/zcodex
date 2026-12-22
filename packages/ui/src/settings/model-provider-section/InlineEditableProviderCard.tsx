@@ -19,6 +19,11 @@ import { ControlHintTooltip } from "@/ControlHintTooltip.js";
 import { isImeComposingKeyEvent } from "@/lib/imeComposition.js";
 import { resolvePendingProviderDraftSave, type ProviderDraftValues } from "./ProviderDraftSave.js";
 import {
+  CUSTOM_PROVIDER_PRESET_ID,
+  findProviderPresetById,
+  resolveProviderPresetId,
+} from "./providerPresets.js";
+import {
   ProviderApiKeySection,
   ProviderCardHeader,
   ProviderConnectionSection,
@@ -197,6 +202,12 @@ export function InlineEditableProviderCard({
     provider.config.api?.type ?? "anthropic-messages",
   );
   const [baseUrlValue, setBaseUrlValue] = useState(provider.config.api?.baseUrl ?? "");
+  const [providerPresetId, setProviderPresetId] = useState(() =>
+    resolveProviderPresetId({
+      baseUrl: provider.config.api?.baseUrl ?? undefined,
+      apiType: provider.config.api?.type ?? "anthropic-messages",
+    }),
+  );
   const [apiKeyValue, setApiKeyValue] = useState(getProviderFormApiKey(provider));
   const [apiKeyVisible, setApiKeyVisible] = useState(false);
   const [savingEnabled, setSavingEnabled] = useState(false);
@@ -251,6 +262,9 @@ export function InlineEditableProviderCard({
       nameEditProviderIdRef.current = null;
       nameCompositionActiveRef.current = false;
       setEditingName(false);
+      setProviderPresetId(
+        resolveProviderPresetId({ baseUrl: resolvedBaseUrl, apiType: resolvedApiFormat }),
+      );
       draftRevisionRef.current += 1;
       dirtyProviderFieldsRef.current.clear();
       lastSubmittedDraftSignatureRef.current = null;
@@ -590,6 +604,34 @@ export function InlineEditableProviderCard({
     [commitPendingDraft, markDraftDirty],
   );
 
+  const handleBaseUrlInputChange = useCallback(
+    (value: string) => {
+      setProviderPresetId(CUSTOM_PROVIDER_PRESET_ID);
+      handleBaseUrlValueChange(value);
+    },
+    [handleBaseUrlValueChange],
+  );
+
+  const handleApiFormatInputChange = useCallback(
+    (value: ProviderApiType) => {
+      setProviderPresetId(CUSTOM_PROVIDER_PRESET_ID);
+      handleApiFormatChange(value);
+    },
+    [handleApiFormatChange],
+  );
+
+  const handleProviderPresetChange = useCallback(
+    (presetId: string) => {
+      setProviderPresetId(presetId);
+      if (presetId === CUSTOM_PROVIDER_PRESET_ID) return;
+      const preset = findProviderPresetById(presetId);
+      if (!preset) return;
+      handleBaseUrlValueChange(preset.baseUrl);
+      handleApiFormatChange(preset.apiType);
+    },
+    [handleApiFormatChange, handleBaseUrlValueChange],
+  );
+
   const handleApiKeyBlur = useCallback(() => {
     void commitPendingDraft("api-key-blur").catch(() => undefined);
   }, [commitPendingDraft]);
@@ -832,8 +874,11 @@ export function InlineEditableProviderCard({
             readOnly={readOnlyEndpoints}
             apiFormat={apiFormat}
             baseUrlValue={baseUrlValue}
-            onApiFormatChange={handleApiFormatChange}
-            onBaseUrlChange={handleBaseUrlValueChange}
+            showProviderPresets={!provider.templateId && isApiKeyProvider && !readOnlyEndpoints}
+            providerPresetId={providerPresetId}
+            onProviderPresetChange={handleProviderPresetChange}
+            onApiFormatChange={handleApiFormatInputChange}
+            onBaseUrlChange={handleBaseUrlInputChange}
             onBaseUrlBlur={saveConnection}
             onBaseUrlKeyDown={handleTextCommitKeyDown}
             onBaseUrlCompositionStart={handleTechnicalInputCompositionStart}

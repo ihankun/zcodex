@@ -9614,6 +9614,8 @@ const trTR: Record<string, string> = {
   "settings.modelProvider.googleAiPlanLogin.error": "Google AI Ultra sign-in failed: {error}",
   "settings.modelProvider.googleAiPlanLogin.genericError": "Google AI Ultra sign-in did not complete. Try again.",
   "settings.modelProvider.googleAiPlanLogin.invalidResponse": "Google returned an invalid authorization response.",
+  "settings.modelProvider.providerPreset": "Provider",
+  "settings.modelProvider.providerPreset.custom": "Custom",
 };
 
 export default trTR;

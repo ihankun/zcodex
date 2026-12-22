@@ -562,6 +562,10 @@ export const TID_MODEL_PROVIDER_NAME_EDIT_BUTTON = "model-provider-name-edit-but
 export const TID_MODEL_PROVIDER_NAME_INPUT = "model-provider-name-input";
 /** 模型供应商 Base URL 输入框 */
 export const TID_MODEL_PROVIDER_BASE_URL_INPUT = "model-provider-base-url-input";
+/** 自定义模型供应商预设下拉触发器 */
+export const TID_MODEL_PROVIDER_PRESET_TRIGGER = "model-provider-preset-trigger";
+/** 自定义模型供应商预设下拉项（动态后缀为 preset key） */
+export const TID_MODEL_PROVIDER_PRESET_ITEM = "model-provider-preset-item";
 /** 模型供应商 API 格式下拉触发器 */
 export const TID_MODEL_PROVIDER_API_FORMAT_TRIGGER = "model-provider-api-format-trigger";
 /** 模型供应商 API 格式下拉项（动态后缀为 API 格式） */

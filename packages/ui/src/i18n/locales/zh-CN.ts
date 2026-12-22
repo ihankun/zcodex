@@ -9069,6 +9069,8 @@ const zhCN: Record<string, string> = {
   "settings.modelProvider.googleAiPlanLogin.error": "Google AI Ultra 登录失败：{error}",
   "settings.modelProvider.googleAiPlanLogin.genericError": "Google AI Ultra 登录未完成，请重试。",
   "settings.modelProvider.googleAiPlanLogin.invalidResponse": "Google 返回了无效的授权信息。",
+  "settings.modelProvider.providerPreset": "供应商",
+  "settings.modelProvider.providerPreset.custom": "自定义",
 };
 
 export default zhCN;
