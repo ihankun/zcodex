@@ -61,7 +61,7 @@ import {
   type OpencodeAccountService,
   type OpencodeWorkspaceModel,
 } from "./opencodeAccountService.js";
-import type { DeepseekAccountService } from "./deepseekAccountService.js";
+import type { DeepseekAccountService, DeepseekModelEntry } from "./deepseekAccountService.js";
 import type { OpenaiAccountService } from "./openaiAccountService.js";
 import type { AnthropicAccountService } from "./anthropicAccountService.js";
 import {
@@ -70,7 +70,10 @@ import {
   type GithubCopilotModel,
 } from "./githubCopilotAccountService.js";
 import type { GoogleAiPlanAccountService } from "./googleAiPlanAccountService.js";
-import type { ExternalAccountProviderKey, ExternalAccountService } from "./externalAccountShared.js";
+import type {
+  ExternalAccountProviderKey,
+  ExternalAccountService,
+} from "./externalAccountShared.js";
 import type { OpenaiAccountMethod } from "@zcode/shared";
 import { createServiceLogger } from "#src/logger/serviceLogger.js";
 
@@ -137,6 +140,8 @@ export class ProviderRuntime {
   readonly #disposeModelSelectionConfiguredDefaultSource?: () => void;
   readonly #disposeOpencodeAccountChange?: () => void;
   readonly #disposeDeepseekAccountChange?: () => void;
+  readonly #disposeDeepseekModelsChange?: () => void;
+  readonly #initializeDeepseekModels?: () => void;
   readonly #disposeOpenaiAccountChange?: () => void;
   readonly #disposeAnthropicAccountChange?: () => void;
   readonly #disposeGithubCopilotAccountChange?: () => void;
@@ -193,6 +198,8 @@ export class ProviderRuntime {
           refreshAccountSource: () => accountSource.refresh?.("deepseek-account"),
         })
       : undefined;
+    this.#disposeDeepseekModelsChange = deepseekAccountControl?.dispose;
+    this.#initializeDeepseekModels = deepseekAccountControl?.initialize;
     this.#disposeDeepseekAccountChange = dependencies.deepseekAccount?.onDidChange(() => {
       void Promise.resolve(accountSource.refresh?.("deepseek-account")).catch(() => {
         // 刷新失败由 AccountProviderService 的 last-known-good 与错误事件处理。
@@ -263,7 +270,7 @@ export class ProviderRuntime {
       ensureReady,
       dependencies.testConnectivity,
       opencodeAccountControl,
-      deepseekAccountControl,
+      deepseekAccountControl?.control,
       openaiAccountControl,
       anthropicAccountControl,
       githubCopilotAccountControl,
@@ -281,7 +288,12 @@ export class ProviderRuntime {
   start(): Promise<void> {
     if (this.#disposed) throw new Error("ProviderRuntime 已 dispose");
     if (this.#startPromise) return this.#startPromise;
-    const startPromise = this.#configRuntime.start().then(() => this.registryService.start());
+    const startPromise = this.#configRuntime
+      .start()
+      .then(() => this.registryService.start())
+      .then(() => {
+        this.#initializeDeepseekModels?.();
+      });
     this.#startPromise = startPromise;
     void startPromise.catch(() => {
       if (this.#startPromise === startPromise) this.#startPromise = null;
@@ -295,6 +307,7 @@ export class ProviderRuntime {
     this.#disposeBuiltinRecovery();
     this.#disposeOpencodeAccountChange?.();
     this.#disposeDeepseekAccountChange?.();
+    this.#disposeDeepseekModelsChange?.();
     this.#disposeOpenaiAccountChange?.();
     this.#disposeAnthropicAccountChange?.();
     this.#disposeGithubCopilotAccountChange?.();
@@ -506,40 +519,121 @@ function opencodeMaxOutputMap(apiType: OpencodeWorkspaceModel["api"]["type"]): s
 
 const DEEPSEEK_ACCOUNT_TEMPLATE_ID = "deepseek-account";
 const DEEPSEEK_ACCOUNT_PROVIDER_NAME = "DeepSeek";
+const DEEPSEEK_REASONING_LEVELS = ["disabled", "low", "high", "max"] as const;
+const DEEPSEEK_ANTHROPIC_REASONING_MAP =
+  'reasoningLevel == "disabled"\n  ? {\n      "thinking": {\n        "type": "disabled"\n      }\n    }\n  : {\n      "thinking": {\n        "type": "enabled"\n      },\n      "output_config": {\n        "effort": reasoningLevel\n      }\n    }';
+
+interface DeepseekAccountControlHandle {
+  readonly control: IDeepseekAccountControl;
+  readonly initialize: () => void;
+  readonly dispose: () => void;
+}
 
 /**
  * DeepSeek 账户登录编排。token 与 loopback 回调都留在 Host，
- * Renderer 只拿到授权 URL 和状态；Provider 创建后复用模板里的两个固定模型。
+ * Renderer 只拿到授权 URL 和状态；模型目录由 Host 从官方 `/models` 动态同步。
  */
 function createDeepseekAccountControl(input: {
   readonly account: DeepseekAccountService;
   readonly facade: ProviderSettingsFacade;
   readonly refreshAccountSource: () => Promise<unknown> | unknown;
-}): IDeepseekAccountControl {
+}): DeepseekAccountControlHandle {
+  let disposed = false;
+  let syncTail: Promise<unknown> = Promise.resolve();
   const findProvider = (view: ProviderSettingsView) =>
     view.providers.find((provider) => provider.templateId === DEEPSEEK_ACCOUNT_TEMPLATE_ID);
 
-  const ensureProvider = async (): Promise<{
+  const syncCatalogIntoProviderNow = async (
+    forceRefresh = false,
+    targetProviderId?: ProviderId,
+  ): Promise<{
     providerId: ProviderId;
     modelCount: number;
   }> => {
-    const view = input.facade.getView();
-    const existing = findProvider(view);
-    if (existing) {
-      return { providerId: existing.providerId, modelCount: existing.models.length };
-    }
-    const created = await input.facade.createPersonalProvider({
-      templateId: DEEPSEEK_ACCOUNT_TEMPLATE_ID,
-      providerName: DEEPSEEK_ACCOUNT_PROVIDER_NAME,
-      initialConfig: { access: { type: "deepseek-account" } },
-    });
-    await input.refreshAccountSource();
-    const next = input.facade.getView();
-    const provider = next.providers.find(
-      (candidate) => candidate.providerId === created.providerId,
+    if (disposed) throw new Error("DeepSeek account control is disposed");
+    const catalog = await input.account.getModels(
+      forceRefresh ? { forceRefresh: true } : undefined,
     );
-    return { providerId: created.providerId, modelCount: provider?.models.length ?? 0 };
+    if (catalog.models.length === 0) {
+      throw new Error("DeepSeek account model catalog is empty");
+    }
+    const desiredModels = catalog.models.map((model) => ({
+      modelId: model.id,
+      config: toDeepseekModelConfig(model),
+    }));
+    const view = input.facade.getView();
+    const existing = targetProviderId
+      ? view.providers.find((provider) => provider.providerId === targetProviderId)
+      : findProvider(view);
+    if (targetProviderId && !existing) {
+      throw new Error(`DeepSeek Provider 不存在: ${targetProviderId}`);
+    }
+    let providerId = existing?.providerId;
+    let created = false;
+    if (!providerId) {
+      const result = await input.facade.createPersonalProvider({
+        templateId: DEEPSEEK_ACCOUNT_TEMPLATE_ID,
+        providerName: DEEPSEEK_ACCOUNT_PROVIDER_NAME,
+        initialConfig: { access: { type: "deepseek-account" } },
+      });
+      providerId = result.providerId;
+      created = true;
+    }
+    try {
+      const current = input.facade
+        .getView()
+        .providers.find((provider) => provider.providerId === providerId);
+      if (!current || !deepseekProviderModelsMatch(current.models, desiredModels)) {
+        await input.facade.syncPersonalModels(providerId, desiredModels);
+      }
+    } catch (error) {
+      // 首次创建后同步失败不留下空 Provider；已有 Provider 保留旧模型，等待重试。
+      if (created) await input.facade.deletePersonalProvider(providerId).catch(() => {});
+      throw error;
+    }
+    await input.refreshAccountSource();
+    const next = input.facade
+      .getView()
+      .providers.find((provider) => provider.providerId === providerId);
+    return { providerId, modelCount: next?.models.length ?? desiredModels.length };
   };
+
+  const syncCatalogIntoProvider = (
+    forceRefresh = false,
+    targetProviderId?: ProviderId,
+  ): Promise<{
+    providerId: ProviderId;
+    modelCount: number;
+  }> => {
+    const run = syncTail.then(
+      () => syncCatalogIntoProviderNow(forceRefresh, targetProviderId),
+      () => syncCatalogIntoProviderNow(forceRefresh, targetProviderId),
+    );
+    syncTail = run.catch(() => undefined);
+    return run;
+  };
+
+  const ensureProvider = (): Promise<{ providerId: ProviderId; modelCount: number }> =>
+    syncCatalogIntoProvider();
+
+  const syncIfProviderExists = (reason: string): void => {
+    if (disposed) return;
+    void (async () => {
+      const provider = findProvider(input.facade.getView());
+      if (!provider) return;
+      const accountStatus = await input.account.getStatus();
+      if (disposed || accountStatus.availability !== "available") return;
+      await syncCatalogIntoProvider();
+    })().catch((error) => {
+      log.warn(`[provider-runtime] DeepSeek 模型目录${reason}失败`, {
+        error: error instanceof Error ? error.message : String(error),
+      });
+    });
+  };
+
+  const disposeModelsListener = input.account.onModelsDidChange(() => {
+    syncIfProviderExists("刷新");
+  });
 
   const status = async (): Promise<DeepseekAccountStatusView> => {
     const [accountStatus, view] = await Promise.all([
@@ -560,7 +654,7 @@ function createDeepseekAccountControl(input: {
     };
   };
 
-  return {
+  const control: IDeepseekAccountControl = {
     async begin(options = {}): Promise<DeepseekLoginBeginView> {
       const result = await input.account.beginLogin(options);
       if (result.status === "already-connected") {
@@ -590,7 +684,107 @@ function createDeepseekAccountControl(input: {
     async cancel(): Promise<void> {
       await input.account.cancelLogin();
     },
+    async refreshModels(providerId?: ProviderId): Promise<DeepseekAccountStatusView> {
+      const view = input.facade.getView();
+      const provider = providerId
+        ? view.providers.find(
+            (candidate) =>
+              candidate.providerId === providerId &&
+              candidate.templateId === DEEPSEEK_ACCOUNT_TEMPLATE_ID,
+          )
+        : findProvider(view);
+      if (!provider) {
+        throw new Error("DeepSeek Provider 不存在，无法刷新模型");
+      }
+      await syncCatalogIntoProvider(true, provider.providerId);
+      await input.refreshAccountSource();
+      return status();
+    },
   };
+
+  return {
+    control,
+    initialize() {
+      syncIfProviderExists("初始化");
+    },
+    dispose() {
+      disposed = true;
+      disposeModelsListener();
+    },
+  };
+}
+
+function toDeepseekModelConfig(model: DeepseekModelEntry): ModelConfigObject {
+  const supportsImage = model.inputModalities.includes("image");
+  return {
+    enabled: true,
+    ...(model.name ? { displayName: model.name } : {}),
+    ...(model.badge ? { badge: model.badge } : {}),
+    properties: {
+      contextWindow: model.contextWindow,
+      inputFormat: {
+        supportsImage,
+        supportsVideo: false,
+        supportsPdf: false,
+      },
+      supportsJsonSchemaOutput: false,
+      supportsNativeWebSearch: true,
+      supportsMidConversationSystem: model.systemPromptUpdate === "in-history",
+    },
+    optionSpecs: {
+      reasoningLevel: {
+        values: [...DEEPSEEK_REASONING_LEVELS],
+        map: DEEPSEEK_ANTHROPIC_REASONING_MAP,
+      },
+      maxOutputTokens: { max: model.maxOutputTokens },
+    },
+  };
+}
+
+function deepseekProviderModelsMatch(
+  currentModels: ProviderSettingsView["providers"][number]["models"],
+  desiredModels: readonly {
+    readonly modelId: string;
+    readonly config: ModelConfigObject;
+  }[],
+): boolean {
+  if (currentModels.length !== desiredModels.length) return false;
+  return desiredModels.every((desired, index) => {
+    const current = currentModels[index];
+    if (!current || current.modelId !== desired.modelId) return false;
+    const effective = current.effectiveConfig;
+    const desiredProperties = desired.config.properties;
+    const desiredOptionSpecs = desired.config.optionSpecs;
+    return (
+      effective.displayName === desired.config.displayName &&
+      serializeModelBadgeForCompare(effective.badge) ===
+        serializeModelBadgeForCompare(desired.config.badge) &&
+      effective.properties?.contextWindow === desiredProperties?.contextWindow &&
+      effective.properties?.inputFormat?.supportsImage ===
+        desiredProperties?.inputFormat?.supportsImage &&
+      effective.properties?.supportsJsonSchemaOutput ===
+        desiredProperties?.supportsJsonSchemaOutput &&
+      effective.properties?.supportsNativeWebSearch ===
+        desiredProperties?.supportsNativeWebSearch &&
+      effective.properties?.supportsMidConversationSystem ===
+        desiredProperties?.supportsMidConversationSystem &&
+      effective.optionSpecs?.reasoningLevel?.values?.join("\u0000") ===
+        desiredOptionSpecs?.reasoningLevel?.values?.join("\u0000") &&
+      effective.optionSpecs?.reasoningLevel?.map === desiredOptionSpecs?.reasoningLevel?.map &&
+      effective.optionSpecs?.maxOutputTokens?.max === desiredOptionSpecs?.maxOutputTokens?.max
+    );
+  });
+}
+
+function serializeModelBadgeForCompare(badge: ModelConfigObject["badge"] | undefined): string {
+  if (!badge) return "null";
+  const text =
+    typeof badge.text === "string"
+      ? badge.text
+      : Object.fromEntries(
+          Object.entries(badge.text).sort(([left], [right]) => left.localeCompare(right)),
+        );
+  return JSON.stringify({ text, tone: badge.tone });
 }
 
 const OPENAI_ACCOUNT_TEMPLATE_IDS: Readonly<Record<OpenaiAccountMethod, string>> = {
@@ -1138,7 +1332,9 @@ function createExternalAccountControl(input: {
     return { providerId: existing.providerId, modelCount: updated?.models.length ?? 0 };
   };
 
-  const status = async (provider: ExternalAccountProviderKey): Promise<ExternalAccountStatusView> => {
+  const status = async (
+    provider: ExternalAccountProviderKey,
+  ): Promise<ExternalAccountStatusView> => {
     const [accountStatus, view] = await Promise.all([
       input.account.getStatus(provider),
       Promise.resolve(input.facade.getView()),

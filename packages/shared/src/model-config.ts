@@ -124,11 +124,25 @@ export const modelOptionSpecsDataSchema = z
   })
   .strict();
 
+export const modelBadgeToneDataSchema = z.enum(["neutral", "info", "success", "warning"]);
+export const modelBadgeTextDataSchema = z.union([
+  z.string().min(1),
+  z.record(z.string(), z.string().min(1)).readonly(),
+]);
+export const modelBadgeDataSchema = z
+  .object({
+    text: modelBadgeTextDataSchema,
+    tone: modelBadgeToneDataSchema,
+  })
+  .strict();
+
 export const completeModelConfigDataSchema = z
   .object({
     enabled: z.boolean(),
     /** 展示叶子：只影响界面上的模型名，不参与请求构造，因此允许缺失。 */
     displayName: z.string().min(1).optional(),
+    /** 展示叶子：供应商目录下发的版本标签；缺失表示无标签，不参与请求构造。 */
+    badge: modelBadgeDataSchema.optional(),
     /** 可选的模型级 API 覆盖；缺失时由 Provider 级 API 决定协议和地址。 */
     api: completeModelApiDataSchema.optional(),
     properties: completeModelPropertiesDataSchema,
@@ -153,3 +167,6 @@ export type ModelPropertiesData = z.infer<typeof completeModelPropertiesDataSche
 export type EnumOptionSpecData = z.infer<typeof completeEnumOptionSpecDataSchema>;
 export type LimitOptionSpecData = z.infer<typeof completeLimitOptionSpecDataSchema>;
 export type ModelOptionSpecsData = z.infer<typeof completeModelOptionSpecsDataSchema>;
+export type ModelBadgeToneData = z.infer<typeof modelBadgeToneDataSchema>;
+export type ModelBadgeTextData = z.infer<typeof modelBadgeTextDataSchema>;
+export type ModelBadgeData = z.infer<typeof modelBadgeDataSchema>;

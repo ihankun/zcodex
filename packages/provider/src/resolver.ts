@@ -130,12 +130,12 @@ export function serializeRegistryProviderConfig(
                           entitled: config.access.entitled,
                         }
                       : {
-                        type: config.access.type,
-                        apiKey: config.access.apiKey,
-                        ...(config.access.apiKeyManagementUrl === undefined
-                          ? {}
-                          : { apiKeyManagementUrl: config.access.apiKeyManagementUrl }),
-                      },
+                          type: config.access.type,
+                          apiKey: config.access.apiKey,
+                          ...(config.access.apiKeyManagementUrl === undefined
+                            ? {}
+                            : { apiKeyManagementUrl: config.access.apiKeyManagementUrl }),
+                        },
     api: {
       type: config.api.type,
       baseUrl: config.api.baseUrl,
@@ -159,6 +159,7 @@ export function serializeRegistryModelConfig(
     enabled: config.enabled,
     // 展示叶子：仅在存在时写入，避免给下游断言引入 undefined 键。
     ...(config.displayName === undefined ? {} : { displayName: config.displayName }),
+    ...(config.badge == null ? {} : { badge: config.badge.toJSON() }),
     ...(config.api == null
       ? {}
       : {

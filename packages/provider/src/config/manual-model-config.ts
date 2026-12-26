@@ -9,6 +9,8 @@ export const manualModelConfigSchema = completeModelConfigDataSchema
     enabled: modelConfigDataSchema.shape.enabled,
     // 展示叶子：手动模式必须显式列入白名单，否则物化结果会被 strict 校验剔掉。
     displayName: modelConfigDataSchema.shape.displayName,
+    // 目录同步下发的展示叶子：不暴露编辑器，但随个人配置原样保留，避免同步覆盖或手动保存丢失。
+    badge: modelConfigDataSchema.shape.badge,
     properties: complete.properties
       .pick({
         contextWindow: true,

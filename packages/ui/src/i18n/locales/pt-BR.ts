@@ -9548,6 +9548,10 @@ const ptBR: Record<string, string> = {
   "settings.modelProvider.deepseekAccount.relogin": "Sign in again",
   "settings.modelProvider.deepseekAccount.logout": "Sign out",
   "settings.modelProvider.deepseekAccount.logoutFailed": "Failed to sign out: {error}",
+
+  "settings.modelProvider.deepseekAccount.refreshModels": "Refresh models",
+
+  "settings.modelProvider.deepseekAccount.refreshFailed": "Failed to refresh models: {error}",
   "settings.modelProvider.deepseekAccount.unsupported":
     "DeepSeek sign-in is not available in this environment.",
   "settings.modelProvider.deepseekLogin.title": "Sign in to DeepSeek",

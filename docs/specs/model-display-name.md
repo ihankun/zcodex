@@ -10,9 +10,9 @@
 i18n 里的 `settings.modelProvider.modelDisplayName` 是遗留死键；v1 配置曾有
 `modelDisplayNames: Record<string,string>`，迁移时被丢弃。
 
-对照名字的来源（评估结论）：供应商 API 大多不返回名字（DeepSeek 官方 `GET /models` 只有
-`id/object/owned_by`；实测 dsh 的录制夹具同样以 id 兜底），因此名字只能来自
-「随应用提供的数据 + 本地推导」，再由用户手动覆盖纠偏。
+对照名字的来源（评估结论）：供应商 API 大多不返回名字，名字主要来自「随应用提供的数据 + 本地推导」，再由用户手动覆盖纠偏。DeepSeek 账户动态目录（`deepseek-account`，见
+[DeepSeek 账户登录 Provider](deepseek-account-oauth-provider.md)）的 `/models` 条目带 `name` 字段，会随目录同步写入该 Personal 模型的 `displayName`，因此本表对该账户 Provider 的动态模型只作兜底；API Key `deepseek` 模板仍使用本表与推导。模型版本标签（如 `1214`）是独立展示字段，见
+[模型版本 Badge](model-version-badge.md)，不改写 `displayName`。
 
 ## 二、产品规则
 
@@ -50,8 +50,9 @@ i18n 里的 `settings.modelProvider.modelDisplayName` 是遗留死键；v1 配�
 
 ### 非目标
 
-- 不做运行时拉取供应商模型名、也不在本阶段接 models.dev（后续独立阶段，需先实测端点）。
+- 除 `deepseek-account` 动态目录外，不做运行时的通用供应商模型名拉取，也不在本阶段接 models.dev（后续独立阶段，需先实测端点）。
 - 不改协议 / CLI 的 label 字段语义。
+- 模型版本 badge 不是 `displayName` 的一部分，见 [模型版本 Badge](model-version-badge.md)。
 
 ## 三、状态所有者与事件顺序
 

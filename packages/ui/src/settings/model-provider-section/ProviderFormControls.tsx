@@ -3,7 +3,10 @@ import type { ProviderSettingsFormModel } from "@/lib/providerSettingsFormTypes.
 import type { ModelConnectivityResult } from "@zcode/shared";
 import { LoaderCircle, Trash2, Unplug } from "lucide-react";
 import { Button } from "@/components/ui/button.js";
-import { ModelInputCapabilityBadge } from "@/components/ModelInputCapabilityBadge.js";
+import {
+  ModelInputCapabilityBadge,
+  ModelVersionBadge,
+} from "@/components/ModelInputCapabilityBadge.js";
 import { Switch } from "@/components/ui/switch.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { useProviderModelDraft } from "@/settings/model-provider-section/useProviderModelDraft.js";
@@ -265,11 +268,14 @@ export function ModelRowInput({
         <div className="flex min-w-0 flex-1 items-center gap-2">
           {showsResolvedDisplayName ? (
             <div className="flex min-w-0 flex-1 flex-col">
-              <span
-                data-model-display-name="true"
-                className="min-w-0 truncate text-ui-base text-foreground"
-              >
-                {resolvedDisplayName}
+              <span className="flex min-w-0 items-center gap-1.5">
+                <span
+                  data-model-display-name="true"
+                  className="min-w-0 truncate text-ui-base text-foreground"
+                >
+                  {resolvedDisplayName}
+                </span>
+                <ModelVersionBadge badge={model.config.badge} />
               </span>
               <span
                 data-testid={inputTestId}
@@ -279,12 +285,15 @@ export function ModelRowInput({
               </span>
             </div>
           ) : (
-            <span
-              data-testid={inputTestId}
-              className="min-w-0 truncate font-mono text-ui-base text-foreground"
-            >
-              {model.modelId}
-            </span>
+            <>
+              <span
+                data-testid={inputTestId}
+                className="min-w-0 truncate font-mono text-ui-base text-foreground"
+              >
+                {model.modelId}
+              </span>
+              <ModelVersionBadge badge={model.config.badge} />
+            </>
           )}
           <span
             className="inline-flex h-5 max-w-20 shrink-0 items-center truncate rounded-md border border-border bg-surface px-1.5 font-mono text-ui-sm text-foreground-subtle"

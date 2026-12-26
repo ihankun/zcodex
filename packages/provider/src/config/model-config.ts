@@ -16,6 +16,7 @@ import {
   type modelOutputFormatDataSchema,
   type modelPropertiesDataSchema,
   type modelOptionSpecsDataSchema,
+  modelBadgeDataSchema,
   modelApiDataSchema,
   type modelConfigDataSchema,
 } from "@zcode/shared/model-config";
@@ -317,8 +318,39 @@ export class ModelApiConfig extends ConfigOverlay<ModelApiConfig> {
   }
 }
 
-export type ModelConfigInput = Omit<ModelConfigObject, "properties" | "optionSpecs" | "api"> & {
+export type ModelBadgeConfigInput = Readonly<z.infer<typeof modelBadgeDataSchema>>;
+
+/** 供应商目录下发的模型版本 badge（只读展示数据，整对象覆盖）。 */
+export class ModelBadgeConfig extends ConfigOverlay<ModelBadgeConfig> {
+  readonly text: ModelBadgeConfigInput["text"];
+  readonly tone: ModelBadgeConfigInput["tone"];
+
+  constructor(input: ModelBadgeConfigInput) {
+    super();
+    this.text = typeof input.text === "string" ? input.text : Object.freeze({ ...input.text });
+    this.tone = input.tone;
+    Object.freeze(this);
+  }
+
+  overlay(next: ModelBadgeConfig): ModelBadgeConfig {
+    return next;
+  }
+
+  validateComplete(path: readonly string[] = []): readonly ConfigValidationIssue[] {
+    return validateConfigSchema(modelBadgeDataSchema, this.toJSON(), path);
+  }
+
+  toJSON(): ModelBadgeConfigInput {
+    return { text: this.text, tone: this.tone };
+  }
+}
+
+export type ModelConfigInput = Omit<
+  ModelConfigObject,
+  "properties" | "optionSpecs" | "api" | "badge"
+> & {
   readonly api?: ModelApiConfig | null;
+  readonly badge?: ModelBadgeConfig | null;
   readonly properties?: ModelPropertiesConfig | null;
   readonly optionSpecs?: ModelOptionSpecsConfig | null;
 };
@@ -328,6 +360,7 @@ export type ModelConfigObject = Readonly<z.infer<typeof modelConfigDataSchema>>;
 export class ModelConfig extends ConfigOverlay<ModelConfig> {
   readonly enabled?: ModelConfigObject["enabled"];
   readonly displayName?: ModelConfigObject["displayName"];
+  readonly badge?: ModelBadgeConfig | null;
   readonly api?: ModelApiConfig | null;
   readonly properties?: ModelPropertiesConfig | null;
   readonly optionSpecs?: ModelOptionSpecsConfig | null;
@@ -336,6 +369,7 @@ export class ModelConfig extends ConfigOverlay<ModelConfig> {
     super();
     this.enabled = input.enabled;
     this.displayName = input.displayName;
+    this.badge = input.badge;
     this.api = input.api;
     this.properties = input.properties;
     this.optionSpecs = input.optionSpecs;
@@ -350,6 +384,7 @@ export class ModelConfig extends ConfigOverlay<ModelConfig> {
     return new ModelConfig({
       enabled: config.enabled,
       displayName: config.displayName,
+      badge: config.badge == null ? config.badge : new ModelBadgeConfig(config.badge),
       api: config.api == null ? config.api : new ModelApiConfig(config.api),
       properties:
         config.properties == null
@@ -366,6 +401,7 @@ export class ModelConfig extends ConfigOverlay<ModelConfig> {
     return new ModelConfig({
       enabled: this.overlayValue(this.enabled, next.enabled),
       displayName: this.overlayValue(this.displayName, next.displayName),
+      badge: this.overlayValue(this.badge, next.badge),
       api: this.overlayConfig(this.api, next.api),
       properties: this.overlayConfig(this.properties, next.properties),
       optionSpecs: this.overlayConfig(this.optionSpecs, next.optionSpecs),
@@ -380,6 +416,7 @@ export class ModelConfig extends ConfigOverlay<ModelConfig> {
     return objectWithoutUndefined({
       enabled: this.enabled,
       displayName: this.displayName,
+      badge: this.badge?.toJSON() ?? this.badge,
       api: this.api?.toJSON() ?? this.api,
       properties: this.properties?.toJSON() ?? this.properties,
       optionSpecs: this.optionSpecs?.toJSON() ?? this.optionSpecs,

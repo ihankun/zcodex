@@ -266,4 +266,73 @@ export function registerProviderPresentationCases(getEnvironment) {
       }
     });
   }
+  for (const [width, locale, theme] of [
+    [390, "zh-CN", "light"],
+    [1200, "en-US", "dark"],
+  ]) {
+    test(`model version badge in settings, picker and trigger ${width}/${theme}`, async () => {
+      const { browser, origin, artifacts } = getEnvironment();
+      const page = await browser.newPage({ viewport: { width, height: 1100 } });
+      page.setDefaultTimeout(90_000);
+      try {
+        await page.goto(
+          `${origin}fixture?${new URLSearchParams({
+            locale,
+            theme,
+            access: "manual",
+            vision: "1",
+            badge: "1",
+          })}`,
+        );
+        const label = locale === "zh-CN" ? "新" : "New";
+        const detail = page.getByTestId("detail");
+        const settingsBadge = detail.locator('[data-model-version-badge="true"]').first();
+        await settingsBadge.waitFor();
+        assert.equal((await settingsBadge.innerText()).trim(), label);
+        assert.equal(await settingsBadge.getAttribute("data-tone"), "info");
+        const trigger = page.getByRole("button", { name: "Pick model", exact: true });
+        const triggerBadge = trigger.locator('[data-model-version-badge="true"]');
+        await triggerBadge.waitFor();
+        assert.equal((await triggerBadge.innerText()).trim(), label);
+        await trigger.click();
+        const menu = page.getByRole("menu");
+        await menu.waitFor();
+        const firstItem = menu.getByRole("menuitemradio").first();
+        const itemBadge = firstItem.locator('[data-model-version-badge="true"]');
+        await itemBadge.waitFor();
+        assert.equal((await itemBadge.innerText()).trim(), label);
+        await mkdir(artifacts, { recursive: true });
+        await page.screenshot({ path: join(artifacts, `model-badge-${width}.png`) });
+      } finally {
+        await page.close();
+      }
+    });
+  }
+  for (const [width, locale, theme] of [
+    [390, "zh-CN", "light"],
+    [1200, "en-US", "dark"],
+  ]) {
+    test(`deepseek account refresh models button ${width}/${theme}`, async () => {
+      const { browser, origin, artifacts } = getEnvironment();
+      const page = await browser.newPage({ viewport: { width, height: 700 } });
+      page.setDefaultTimeout(90_000);
+      try {
+        await page.goto(
+          `${origin}fixture?${new URLSearchParams({ locale, theme, deepseekAccount: "1" })}`,
+        );
+        const section = page.getByTestId("deepseek-account");
+        await section.waitFor();
+        const refreshLabel = locale === "zh-CN" ? "刷新模型" : "Refresh models";
+        const before = locale === "zh-CN" ? /已登录 · 2 个模型/ : /Signed in · 2 models/;
+        const after = locale === "zh-CN" ? /已登录 · 3 个模型/ : /Signed in · 3 models/;
+        assert.match(await section.innerText(), before);
+        await section.getByRole("button", { name: refreshLabel, exact: true }).click();
+        await section.getByText(after).waitFor();
+        await mkdir(artifacts, { recursive: true });
+        await page.screenshot({ path: join(artifacts, `deepseek-refresh-${width}.png`) });
+      } finally {
+        await page.close();
+      }
+    });
+  }
 }

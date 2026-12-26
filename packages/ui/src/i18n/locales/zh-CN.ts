@@ -8961,6 +8961,10 @@ const zhCN: Record<string, string> = {
   "settings.modelProvider.deepseekAccount.relogin": "重新登录",
   "settings.modelProvider.deepseekAccount.logout": "退出登录",
   "settings.modelProvider.deepseekAccount.logoutFailed": "退出登录失败：{error}",
+
+  "settings.modelProvider.deepseekAccount.refreshModels": "刷新模型",
+
+  "settings.modelProvider.deepseekAccount.refreshFailed": "刷新模型失败：{error}",
   "settings.modelProvider.deepseekAccount.unsupported": "当前环境不支持 DeepSeek 登录。",
   "settings.modelProvider.deepseekLogin.title": "登录 DeepSeek",
   "settings.modelProvider.deepseekLogin.description": "在浏览器中登录 DeepSeek 账户并授权。",

@@ -69,6 +69,7 @@ export function buildRegistryModelSelectGroups(
             modelId,
             configuredDisplayName: config.displayName,
           }),
+          ...(config.badge ? { badge: config.badge } : {}),
           ...(shouldShowModelVisionBadge(
             modelId,
             config.properties?.inputFormat?.supportsImage,

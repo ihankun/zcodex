@@ -47,7 +47,7 @@ flowchart TD
 
 `providerConfigRules.templateRules` 定义普通 API 模板。维护 `templateId`、本地化名称、Logo、`access`、`api.type/baseUrl`、Key 管理链接与 `builtinModelIds`。模板不携带用户 Key，不是直接可执行的 Provider；实例从模板继承，再叠加 Personal。
 
-当前 API 类型只有 `anthropic-messages`、`openai-chat-completions`、`openai-responses`。Access 包含普通 `api-key`、手工套餐 `zhipu-coding-plan-api-key`、固定账号 `zhipu-account`，以及需要 Host 账号服务的 `opencode-account`、`deepseek-account`、`openai-account`（`method` 区分 ChatGPT Token Sharing / Codex 浏览器 / Codex 设备码）、`anthropic-account`（Claude 浏览器 OAuth）、`github-copilot-account`（GitHub 设备码登录，模型由登录后的 `/models` 响应动态同步）、`google-ai-plan-account`（Google AI Ultra 套餐 Google OAuth + DPoP，固定 Gemini 套餐模型走 per-user quota Interactions 入口）。手工套餐统一为普通 Key 的后续方案不能提前写成当前实现。
+当前 API 类型只有 `anthropic-messages`、`openai-chat-completions`、`openai-responses`。Access 包含普通 `api-key`、手工套餐 `zhipu-coding-plan-api-key`、固定账号 `zhipu-account`，以及需要 Host 账号服务的 `opencode-account`、`deepseek-account`（DeepSeek 账户浏览器登录，模型由登录后的 `/models` 响应动态同步，模板不声明 `builtinModelIds`）、`openai-account`（`method` 区分 ChatGPT Token Sharing / Codex 浏览器 / Codex 设备码）、`anthropic-account`（Claude 浏览器 OAuth）、`github-copilot-account`（GitHub 设备码登录，模型由登录后的 `/models` 响应动态同步）、`google-ai-plan-account`（Google AI Ultra 套餐 Google OAuth + DPoP，固定 Gemini 套餐模型走 per-user quota Interactions 入口）。手工套餐统一为普通 Key 的后续方案不能提前写成当前实现。
 
 地域与账号站点分别命名。TokenHub 的 `tencent-tokenhub-cn` / `tencent-tokenhub-intl` 分别表示中国站账号下的广州 / 新加坡 API，展示名称明确地域和中国站归属；模板 ID、API 地址和 Key 管理入口保持不变。中国站官方说明同时列出这两个地域，并要求在同一控制台选择对应地域创建 Key。国际站账户使用另一组域名，不因 API 地址包含 `intl` 就切换获取 Key 的站点。[中国站 API 说明](https://cloud.tencent.com/document/product/1823/130078)、[Key 管理](https://cloud.tencent.com/document/product/1823/130090)、[国际站 API 说明](https://intl.cloud.tencent.com/zh/document/product/1300/78941)。
 

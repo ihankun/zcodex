@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "revision": 61,
+  "revision": 62,
   "config": {
     "providerConfigRules": {
       "templateRules": [
@@ -322,7 +322,7 @@
               "type": "anthropic-messages",
               "baseUrl": "https://api.deepseek.com/anthropic"
             },
-            "builtinModelIds": ["deepseek-flash", "deepseek-v4-pro"],
+            "builtinModelIds": [],
             "logo": {
               "type": "builtin",
               "key": "deepseek"
@@ -5856,20 +5856,6 @@
         {
           "modelId": "deepseek-v4-pro",
           "templateId": "deepseek",
-          "config": {
-            "enabled": true
-          }
-        },
-        {
-          "modelId": "deepseek-flash",
-          "templateId": "deepseek-account",
-          "config": {
-            "enabled": true
-          }
-        },
-        {
-          "modelId": "deepseek-v4-pro",
-          "templateId": "deepseek-account",
           "config": {
             "enabled": true
           }

@@ -561,15 +561,21 @@ export class ProviderConfigService implements ProviderSource<ProviderConfigSnaps
         );
         models = models.renameExactModel(normalizedProviderId, originalId, nextId);
       }
-      // 模型元数据编辑器只编辑能力/参数，不暴露模型级 api。受管 Provider 的
-      // 协议路由由同步写入，编辑草稿不能因为缺少该字段而把模型退回 Provider 级 API。
+      // 模型元数据编辑器只编辑能力/参数，不暴露模型级 api 和目录 badge。受管 Provider 的
+      // 协议路由与版本标签由同步写入，编辑草稿不能因为缺少这些字段而丢失系统值。
       const previousApi =
         current.models.getExact(normalizedProviderId, originalId)?.api ??
         current.models.getExact(normalizedProviderId, nextId)?.api;
-      const savedConfig =
-        config.api === undefined && previousApi != null
-          ? config.overlay(new ModelConfig({ api: previousApi }))
-          : config;
+      const previousBadge =
+        current.models.getExact(normalizedProviderId, originalId)?.badge ??
+        current.models.getExact(normalizedProviderId, nextId)?.badge;
+      let savedConfig = config;
+      if (config.api === undefined && previousApi != null) {
+        savedConfig = savedConfig.overlay(new ModelConfig({ api: previousApi }));
+      }
+      if (config.badge === undefined && previousBadge != null) {
+        savedConfig = savedConfig.overlay(new ModelConfig({ badge: previousBadge }));
+      }
       models =
         recommended && isStructurallyEmpty(savedConfig.toJSON())
           ? models.deleteExact(normalizedProviderId, nextId)

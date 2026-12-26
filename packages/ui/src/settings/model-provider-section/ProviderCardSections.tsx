@@ -747,6 +747,27 @@ export function ProviderDeepseekAccountSection({ providerId }: { providerId: str
     await providerSettingsService.cancelDeepseekLogin?.();
   };
 
+  const refreshModels = async () => {
+    const refresh = providerSettingsService.refreshDeepseekModels;
+    if (!refresh) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await refresh(providerId);
+      await refreshStatus();
+    } catch (refreshError) {
+      logger.error("[ProviderCardSections] 刷新 DeepSeek 模型失败", refreshError);
+      setError(
+        intl.formatMessage(
+          { id: "settings.modelProvider.deepseekAccount.refreshFailed" },
+          { error: refreshError instanceof Error ? refreshError.message : String(refreshError) },
+        ),
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const logout = async () => {
     const signOut = providerSettingsService.logoutDeepseekAccount;
     if (!signOut) return;
@@ -836,15 +857,26 @@ export function ProviderDeepseekAccountSection({ providerId }: { providerId: str
           })}
         </Button>
         {connected ? (
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            disabled={busy}
-            onClick={() => void logout()}
-          >
-            {intl.formatMessage({ id: "settings.modelProvider.deepseekAccount.logout" })}
-          </Button>
+          <>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={busy}
+              onClick={() => void refreshModels()}
+            >
+              {intl.formatMessage({ id: "settings.modelProvider.deepseekAccount.refreshModels" })}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              disabled={busy}
+              onClick={() => void logout()}
+            >
+              {intl.formatMessage({ id: "settings.modelProvider.deepseekAccount.logout" })}
+            </Button>
+          </>
         ) : null}
       </div>
     </div>
@@ -2019,7 +2051,9 @@ export function ProviderExternalAccountSection({
               : result.status === "cancelled"
                 ? intl.formatMessage({ id: "settings.modelProvider.externalAccount.cancelled" })
                 : (result.message ??
-                  intl.formatMessage({ id: "settings.modelProvider.externalAccount.genericError" })),
+                  intl.formatMessage({
+                    id: "settings.modelProvider.externalAccount.genericError",
+                  })),
         );
       } catch (pollError) {
         if (cancelled) return;
@@ -2028,7 +2062,10 @@ export function ProviderExternalAccountSection({
         setError(
           intl.formatMessage(
             { id: "settings.modelProvider.externalAccount.error" },
-            { provider: providerKey, error: pollError instanceof Error ? pollError.message : String(pollError) },
+            {
+              provider: providerKey,
+              error: pollError instanceof Error ? pollError.message : String(pollError),
+            },
           ),
         );
       }
@@ -2073,7 +2110,10 @@ export function ProviderExternalAccountSection({
       setError(
         intl.formatMessage(
           { id: "settings.modelProvider.externalAccount.error" },
-          { provider: providerKey, error: loginError instanceof Error ? loginError.message : String(loginError) },
+          {
+            provider: providerKey,
+            error: loginError instanceof Error ? loginError.message : String(loginError),
+          },
         ),
       );
     } finally {
@@ -2099,7 +2139,10 @@ export function ProviderExternalAccountSection({
       setError(
         intl.formatMessage(
           { id: "settings.modelProvider.externalAccount.error" },
-          { provider: providerKey, error: logoutError instanceof Error ? logoutError.message : String(logoutError) },
+          {
+            provider: providerKey,
+            error: logoutError instanceof Error ? logoutError.message : String(logoutError),
+          },
         ),
       );
     } finally {
@@ -2121,7 +2164,10 @@ export function ProviderExternalAccountSection({
       setError(
         intl.formatMessage(
           { id: "settings.modelProvider.externalAccount.error" },
-          { provider: providerKey, error: saveError instanceof Error ? saveError.message : String(saveError) },
+          {
+            provider: providerKey,
+            error: saveError instanceof Error ? saveError.message : String(saveError),
+          },
         ),
       );
     } finally {

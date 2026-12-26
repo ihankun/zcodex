@@ -2,10 +2,13 @@ import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { parseZCodeBuiltinModelConfigRules } from "@zcode/provider";
 import type { IServiceAccessor, ProviderSettingsView } from "@zcode/services";
-import { BUILTIN_MODEL_PROVIDER_IDS } from "@zcode/shared";
+import { BUILTIN_MODEL_PROVIDER_IDS, encodeCustomModelValue } from "@zcode/shared";
+import type { IPlatformService } from "@zcode/shared";
 import { ZCodeIntlProvider, useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { ChatQuotaBalancePill, ChatSessionStats } from "@/chat-input-toolbar/contextUsage.js";
 import { ServiceProvider } from "@/hooks/useServices.js";
+import { PlatformProvider } from "@/hooks/usePlatform.js";
+import { ProviderDeepseekAccountSection } from "@/settings/model-provider-section/ProviderCardSections.js";
 import { TooltipProvider } from "@/components/ui/tooltip.js";
 import { ProviderTemplatePicker } from "@/settings/model-provider-section/ProviderTemplatePicker.js";
 import { ProviderDetailFeedbackBoundary } from "@/settings/model-provider-section/ProviderDetailFeedback.js";
@@ -32,6 +35,13 @@ import "@/styles.css";
 import { Checkbox } from "@/components/ui/checkbox.js";
 
 const params = new URLSearchParams(location.search);
+let deepseekAccountModelCount = 2;
+const deepseekAccountStatus = async () => ({
+  connected: true,
+  availability: "available" as const,
+  providerId: "fixture",
+  modelCount: deepseekAccountModelCount,
+});
 document.documentElement.className =
   params.get("theme") === "light" ? "light theme-zai-light" : "dark theme-zai-dark";
 const rules = parseZCodeBuiltinModelConfigRules(release.config.modelConfigRules);
@@ -49,6 +59,9 @@ const pickerPresets = [
     logo: { type: "builtin" as const, key: "bigmodel" },
   },
 ];
+const fixtureModelBadge = params.has("badge")
+  ? { text: { en: "New", zh: "新" }, tone: "info" as const }
+  : undefined;
 function createProvider(templateId: string): ProviderSettingsFormProvider {
   const template = templates.find((t) => t.templateId === templateId)!;
   const config: ProviderSettingsFormProvider["config"] = {
@@ -82,15 +95,18 @@ function createProvider(templateId: string): ProviderSettingsFormProvider {
       kind: "candidate",
       modelId,
       builtin: modelId !== "custom-fixture",
-      config: rules
-        .resolve({
-          providerId: "fixture",
-          templateId,
-          modelId,
-          apiType: config.api?.type,
-          baseUrl: config.api?.baseUrl,
-        })
-        .toJSON(),
+      config: {
+        ...rules
+          .resolve({
+            providerId: "fixture",
+            templateId,
+            modelId,
+            apiType: config.api?.type,
+            baseUrl: config.api?.baseUrl,
+          })
+          .toJSON(),
+        ...(fixtureModelBadge ? { badge: fixtureModelBadge } : {}),
+      },
       personalConfig: {},
       hasPersonalConfig: modelId === "custom-fixture",
       executable: true,
@@ -172,9 +188,7 @@ function SessionStatsFixture() {
         ttftSteps: 4,
         toolDurationMs: 30_000,
       };
-  const contextUsage = empty
-    ? null
-    : { usedTokens: 20_700, cache: { hitRate: 0 } };
+  const contextUsage = empty ? null : { usedTokens: 20_700, cache: { hitRate: 0 } };
   return (
     <main className="bg-background p-4 text-foreground">
       <ChatSessionStats
@@ -226,7 +240,11 @@ function Fixture() {
             revision: 1,
             providers: [provider],
           })}
-          normalizedValue=""
+          normalizedValue={
+            params.has("badge") && provider.models[0]
+              ? encodeCustomModelValue(provider.providerId, provider.models[0].modelId)
+              : ""
+          }
           triggerLabel="Pick model"
           showManageModelsAction={false}
           lockReasonMessage=""
@@ -366,6 +384,13 @@ createRoot(document.getElementById("root")!).render(
             if (!response.ok) throw new Error("recommendation failed");
             return response.json();
           },
+          onDidChange: () => ({ dispose: () => undefined }),
+          getDeepseekAccountStatus: deepseekAccountStatus,
+          refreshDeepseekModels: async () => {
+            deepseekAccountModelCount = 3;
+            return deepseekAccountStatus();
+          },
+          logoutDeepseekAccount: async () => deepseekAccountStatus(),
         },
       } as unknown as IServiceAccessor
     }
@@ -380,6 +405,14 @@ createRoot(document.getElementById("root")!).render(
           <OffPeakEligibilityFixture />
         ) : params.has("editor") ? (
           <ProviderModelEditorFixture />
+        ) : params.has("deepseekAccount") ? (
+          <PlatformProvider
+            platform={{ openExternal: async () => undefined } as unknown as IPlatformService}
+          >
+            <div data-testid="deepseek-account">
+              <ProviderDeepseekAccountSection providerId="fixture" />
+            </div>
+          </PlatformProvider>
         ) : (
           <Fixture />
         )}

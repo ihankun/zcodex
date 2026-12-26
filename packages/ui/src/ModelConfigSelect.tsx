@@ -16,6 +16,7 @@ import * as RovingFocusGroup from "@radix-ui/react-roving-focus";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover.js";
 import { ControlHintTooltip } from "@/ControlHintTooltip.js";
 import type { ProviderConfigObject } from "@zcode/provider";
+import type { ModelBadgeData } from "@zcode/shared/model-config";
 import { cn } from "@/components/lib/utils.js";
 import { Button } from "@/components/ui/button.js";
 import {
@@ -66,13 +67,17 @@ import {
   isGlmHighspeedModel,
   type ComposerModelOptions,
 } from "@/chat-input-toolbar/ComposerModelMenu.js";
-import { ModelInputCapabilityBadge } from "@/components/ModelInputCapabilityBadge.js";
+import {
+  ModelInputCapabilityBadge,
+  ModelVersionBadge,
+} from "@/components/ModelInputCapabilityBadge.js";
 import { ProviderLogo } from "@/settings/model-provider-section/ProviderLogo.js";
 
 export interface ModelSelectGroupItem {
   key: string;
   value: string;
   name: string;
+  badge?: ModelBadgeData;
   badgeLabel?: string;
   supportsVisionInput?: boolean;
 }
@@ -406,6 +411,7 @@ export const ModelConfigSelect = memo(function ModelConfigSelectComponent({
             <span className="min-w-0 truncate" title={item.name}>
               {item.name}
             </span>
+            <ModelVersionBadge badge={item.badge} />
             {item.badgeLabel ? (
               <span className={MODEL_CONFIG_SELECT_BADGE_CLASS_NAME}>{item.badgeLabel}</span>
             ) : null}
@@ -627,10 +633,10 @@ export const ModelConfigSelect = memo(function ModelConfigSelectComponent({
     return actions;
   }, [composerOptions, footerActions, manageModelsLabel, onManageModels, showManageModelsAction]);
 
-  const highspeed = isGlmHighspeedModel(
-    modelGroups.flatMap((group) => group.items).find((item) => item.value === normalizedValue)
-      ?.name ?? "",
-  );
+  const selectedItem = modelGroups
+    .flatMap((group) => group.items)
+    .find((item) => item.value === normalizedValue);
+  const highspeed = isGlmHighspeedModel(selectedItem?.name ?? "");
   // 同名模型可能来自不同 Provider：合并入口直接前置来源 logo，用户不必每次展开菜单确认。
   // 无 logo（或其他复用界面）时仍走原有 PackageIcon 分支，保持原布局。
   const triggerProviderLogo = composerProviderLogo ? (
@@ -667,6 +673,7 @@ export const ModelConfigSelect = memo(function ModelConfigSelectComponent({
           aria-hidden="true"
         />
       )}
+      <ModelVersionBadge badge={selectedItem?.badge} />
       <span className={triggerLabelClassName} title={currentTriggerTitle}>
         <RollingToolbarLabel
           label={currentTriggerLabel}

@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- 账号与 Provider 设置服务类型和装配集中定义，拆分会把同一公开接口分散到多个文件。 */
 import type { Event } from "@zcode/rpc";
 import { ServiceChannels, type OpenaiAccountMethod } from "@zcode/shared";
 import {
@@ -17,7 +18,10 @@ import {
   type SavePersonalModelDraftInput,
 } from "@zcode/provider";
 import { createServiceDescriptor } from "../descriptors.js";
-import type { ExternalAccountFieldValues, ExternalAccountProviderKey } from "./externalAccountTypes.js";
+import type {
+  ExternalAccountFieldValues,
+  ExternalAccountProviderKey,
+} from "./externalAccountTypes.js";
 import type { ModelConnectivityResult } from "@zcode/shared";
 import { createServiceLogger } from "../logger/serviceLogger.js";
 
@@ -107,6 +111,7 @@ export interface IDeepseekAccountControl {
   status(): Promise<DeepseekAccountStatusView>;
   logout(): Promise<DeepseekAccountStatusView>;
   cancel(): Promise<void>;
+  refreshModels(providerId?: ProviderId): Promise<DeepseekAccountStatusView>;
 }
 
 export interface OpenaiLoginBeginView {
@@ -386,6 +391,7 @@ export interface IProviderSettingsService {
   getDeepseekAccountStatus?(): Promise<DeepseekAccountStatusView>;
   logoutDeepseekAccount?(): Promise<DeepseekAccountStatusView>;
   cancelDeepseekLogin?(): Promise<void>;
+  refreshDeepseekModels?(providerId?: ProviderId): Promise<DeepseekAccountStatusView>;
   /** OpenAI ChatGPT / Codex 账户登录；仅装配了 OpenAI 账户能力的 Host 提供。 */
   beginOpenaiLogin?(options: {
     readonly method: OpenaiAccountMethod;
@@ -433,8 +439,12 @@ export interface IProviderSettingsService {
       readonly fields?: ExternalAccountFieldValues;
     },
   ): Promise<ExternalAccountLoginBeginView>;
-  pollExternalAccountLogin?(provider: ExternalAccountProviderKey): Promise<ExternalAccountLoginPollView>;
-  getExternalAccountStatus?(provider: ExternalAccountProviderKey): Promise<ExternalAccountStatusView>;
+  pollExternalAccountLogin?(
+    provider: ExternalAccountProviderKey,
+  ): Promise<ExternalAccountLoginPollView>;
+  getExternalAccountStatus?(
+    provider: ExternalAccountProviderKey,
+  ): Promise<ExternalAccountStatusView>;
   logoutExternalAccount?(provider: ExternalAccountProviderKey): Promise<ExternalAccountStatusView>;
   cancelExternalAccountLogin?(provider: ExternalAccountProviderKey): Promise<void>;
   saveExternalAccountApiKey?(
@@ -634,6 +644,10 @@ export function createProviderSettingsService(
           cancelDeepseekLogin: async () => {
             await ensureReady();
             return deepseekAccount.cancel();
+          },
+          refreshDeepseekModels: async (providerId?: ProviderId) => {
+            await ensureReady();
+            return deepseekAccount.refreshModels(providerId);
           },
         }
       : {}),

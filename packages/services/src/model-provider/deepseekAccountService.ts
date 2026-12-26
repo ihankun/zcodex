@@ -3,10 +3,13 @@ import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypt
 import { createServer, type Server, type ServerResponse } from "node:http";
 import { release as osRelease } from "node:os";
 import type { UsageProviderMoneyBalance } from "@zcode/shared";
+import type { ModelBadgeData } from "@zcode/shared/model-config";
 import { createServiceLogger } from "#src/logger/serviceLogger.js";
 import type { ICredentialService } from "../credential/credential.js";
 
 const PLATFORM_ORIGIN = "https://platform.deepseek.com";
+const PUBLIC_API_ORIGIN = "https://api.deepseek.com";
+const MODELS_URL = `${PUBLIC_API_ORIGIN}/models`;
 const AUTH_INIT_URL = `${PLATFORM_ORIGIN}/auth-api/v0/dsh/auth_init`;
 const AUTH_EXCHANGE_URL = `${PLATFORM_ORIGIN}/auth-api/v0/dsh/auth_exchange`;
 const AUTH_CANCEL_URL = `${PLATFORM_ORIGIN}/auth-api/v0/dsh/auth_cancel`;
@@ -17,7 +20,14 @@ const ACCOUNT_TOKEN_HEADER = "x-dsh-auth-token";
 const OAUTH_CREDENTIAL_KEY = "deepseek-account:oauth";
 const DEVICE_CREDENTIAL_KEY = "deepseek-account:device-id";
 const REQUEST_TIMEOUT_MS = 30_000;
+const MODELS_TIMEOUT_MS = 5_000;
+const MODELS_MAX_AGE_MS = 600_000;
 const STATUS_VALIDATE_TTL_MS = 60_000;
+const OFFICIAL_MODEL_CONTEXT_WINDOW = 1_048_576;
+const FALLBACK_MODEL_CONTEXT_WINDOW = 1_000_000;
+const FALLBACK_MODEL_MAX_OUTPUT_TOKENS = 384_000;
+const MAX_BADGE_TEXT_GRAPHEMES = 12;
+const DEEPSEEK_CLIENT_KEYS = ["zcodex", "deepseek-harness"] as const;
 const log = createServiceLogger("deepseekAccount");
 
 export type DeepseekUnavailableReason = "not-authenticated" | "credential-failed";
@@ -69,8 +79,48 @@ export type DeepseekLoginPollResult =
       readonly message?: string;
     };
 
+export type DeepseekModelModality = "text" | "image";
+
+export interface DeepseekModelEntry {
+  readonly id: string;
+  readonly name?: string;
+  readonly contextWindow: number;
+  readonly maxOutputTokens: number;
+  readonly inputModalities: readonly DeepseekModelModality[];
+  readonly systemPromptUpdate: "in-history" | "leading-only";
+  readonly toolUpdate: "in-history" | "addition-only" | "leading-only";
+  readonly badge?: ModelBadgeData;
+}
+
+export interface DeepseekModelCatalog {
+  readonly source: "bundled" | "listing";
+  readonly models: readonly DeepseekModelEntry[];
+}
+
+const BUNDLED_DEEPSEEK_MODELS: readonly DeepseekModelEntry[] = Object.freeze([
+  Object.freeze({
+    id: "deepseek-flash",
+    name: "DeepSeek-V4.1-Flash",
+    contextWindow: OFFICIAL_MODEL_CONTEXT_WINDOW,
+    maxOutputTokens: FALLBACK_MODEL_MAX_OUTPUT_TOKENS,
+    inputModalities: Object.freeze(["text", "image"] as const),
+    systemPromptUpdate: "in-history" as const,
+    toolUpdate: "addition-only" as const,
+  }),
+  Object.freeze({
+    id: "deepseek-v4-pro",
+    name: "DeepSeek-V4-Pro",
+    contextWindow: OFFICIAL_MODEL_CONTEXT_WINDOW,
+    maxOutputTokens: FALLBACK_MODEL_MAX_OUTPUT_TOKENS,
+    inputModalities: Object.freeze(["text"] as const),
+    systemPromptUpdate: "leading-only" as const,
+    toolUpdate: "leading-only" as const,
+  }),
+]);
+
 export interface DeepseekAccountService {
   readonly onDidChange: (listener: () => void) => () => void;
+  readonly onModelsDidChange: (listener: () => void) => () => void;
   beginLogin(options?: {
     readonly force?: boolean;
     readonly locale?: DeepseekLocale;
@@ -78,6 +128,7 @@ export interface DeepseekAccountService {
   pollLogin(): Promise<DeepseekLoginPollResult>;
   getStatus(): Promise<DeepseekAccountStatus>;
   getBalance(): Promise<UsageProviderMoneyBalance | null>;
+  getModels(options?: { readonly forceRefresh?: boolean }): Promise<DeepseekModelCatalog>;
   resolveRequestAuth(): Promise<{ readonly headers: Record<string, string> }>;
   cancelLogin(): Promise<void>;
   logout(): Promise<void>;
@@ -136,9 +187,17 @@ export function createDeepseekAccountService(
   const now = options.now ?? Date.now;
   const appVersion = options.appVersion?.trim() || "unknown";
   const listeners = new Set<() => void>();
+  const modelListeners = new Set<() => void>();
   let pending: PendingLogin | null = null;
   let lastValidatedAt = 0;
   let disposed = false;
+  let listingScope: string | undefined;
+  let listingModels: readonly DeepseekModelEntry[] | undefined;
+  let listingSettledAt: number | undefined;
+  let listingInflight: Promise<void> | undefined;
+  let listingTimer: NodeJS.Timeout | undefined;
+  let listingFailing = false;
+  let listingRequest: AbortController | undefined;
 
   const emitChange = () => {
     for (const listener of listeners) {
@@ -150,6 +209,30 @@ export function createDeepseekAccountService(
         });
       }
     }
+  };
+
+  const emitModelsChange = () => {
+    for (const listener of modelListeners) {
+      try {
+        listener();
+      } catch (error) {
+        log.warn(undefined, "DeepSeek model change listener failed", {
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+    }
+  };
+
+  const clearListingState = (abortInflight = true) => {
+    if (listingTimer) clearTimeout(listingTimer);
+    listingTimer = undefined;
+    if (abortInflight) listingRequest?.abort();
+    listingRequest = undefined;
+    listingScope = undefined;
+    listingModels = undefined;
+    listingSettledAt = undefined;
+    listingInflight = undefined;
+    listingFailing = false;
   };
 
   const assertNotDisposed = () => {
@@ -355,6 +438,7 @@ export function createDeepseekAccountService(
   const invalidateCredential = async (): Promise<void> => {
     await options.credentialService.delete(OAUTH_CREDENTIAL_KEY);
     lastValidatedAt = 0;
+    clearListingState();
     emitChange();
   };
 
@@ -378,6 +462,140 @@ export function createDeepseekAccountService(
       lastValidatedAt = now();
       return true;
     }
+  };
+
+  const tokenScope = (token: string): string => createHash("sha256").update(token).digest("hex");
+
+  const requestDeepseekModelListing = async (
+    credential: DeepseekCredential,
+  ): Promise<readonly DeepseekModelEntry[]> => {
+    const controller = new AbortController();
+    listingRequest = controller;
+    const timeout = AbortSignal.timeout(MODELS_TIMEOUT_MS);
+    const signal = AbortSignal.any([controller.signal, timeout]);
+    try {
+      const response = await fetchImpl(MODELS_URL, {
+        method: "GET",
+        headers: {
+          Accept: "application/json",
+          "User-Agent": `zcodex/${appVersion}`,
+          [ACCOUNT_TOKEN_HEADER]: credential.token,
+        },
+        redirect: "error",
+        signal,
+      });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      let body: unknown;
+      try {
+        body = await response.json();
+      } catch {
+        throw new Error("response is not valid JSON");
+      }
+      const parsed = parseDeepseekModelListing(body, { appVersion });
+      for (const problem of parsed.problems) {
+        log.warn(undefined, `DeepSeek model listing: ${problem}`);
+      }
+      if (parsed.models.length === 0) {
+        throw new Error("listing contains no offered model");
+      }
+      return parsed.models;
+    } finally {
+      if (listingRequest === controller) listingRequest = undefined;
+    }
+  };
+
+  const scheduleListingRefresh = (scope: string): void => {
+    if (listingTimer) clearTimeout(listingTimer);
+    listingTimer = undefined;
+    if (disposed || listingScope !== scope) return;
+    listingTimer = setTimeout(() => {
+      listingTimer = undefined;
+      void refreshListingInBackground(scope);
+    }, MODELS_MAX_AGE_MS);
+    listingTimer.unref?.();
+  };
+
+  const refreshListingInBackground = async (scope: string): Promise<void> => {
+    if (disposed || listingScope !== scope) return;
+    const credential = await loadCredential();
+    if (!credential) {
+      if (listingScope === scope) clearListingState();
+      return;
+    }
+    if (tokenScope(credential.token) !== scope) {
+      if (listingScope === scope) clearListingState();
+      return;
+    }
+    await loadListing(credential, scope);
+  };
+
+  const loadListing = async (credential: DeepseekCredential, scope: string): Promise<void> => {
+    if (listingInflight) return listingInflight;
+    const previousSignature = serializeDeepseekModelEntries(
+      listingModels ?? BUNDLED_DEEPSEEK_MODELS,
+    );
+    let task: Promise<void> | undefined;
+    task = (async () => {
+      try {
+        const models = await requestDeepseekModelListing(credential);
+        if (disposed || listingScope !== scope) return;
+        const changed = previousSignature !== serializeDeepseekModelEntries(models);
+        listingModels = models;
+        listingSettledAt = now();
+        listingFailing = false;
+        if (changed) emitModelsChange();
+      } catch (error) {
+        if (disposed || listingScope !== scope) return;
+        const firstFailure = !listingFailing;
+        listingFailing = true;
+        listingSettledAt = now();
+        if (firstFailure) {
+          log.warn(
+            undefined,
+            `DeepSeek model listing failed; ${listingModels ? "keeping previous catalog" : "using bundled catalog"}`,
+            { error: error instanceof Error ? error.message : String(error) },
+          );
+        }
+      } finally {
+        if (listingInflight === task) listingInflight = undefined;
+        if (!disposed && listingScope === scope) scheduleListingRefresh(scope);
+      }
+    })();
+    listingInflight = task;
+    await task;
+  };
+
+  const getModels = async (
+    input: { readonly forceRefresh?: boolean } = {},
+  ): Promise<DeepseekModelCatalog> => {
+    assertNotDisposed();
+    const credential = await loadCredential();
+    if (!credential || credential.issuer !== PLATFORM_ORIGIN) {
+      throw new DeepseekAccountError(
+        "not-authenticated",
+        "DeepSeek account is not signed in. Sign in in Model Settings.",
+      );
+    }
+    const scope = tokenScope(credential.token);
+    if (listingScope !== scope) {
+      clearListingState();
+      listingScope = scope;
+    }
+    const force = input.forceRefresh === true;
+    if (force) {
+      await loadListing(credential, scope);
+    } else if (listingModels === undefined && listingSettledAt === undefined) {
+      await loadListing(credential, scope);
+    } else if (
+      listingModels !== undefined &&
+      listingInflight === undefined &&
+      listingTimer === undefined &&
+      now() - (listingSettledAt ?? 0) >= MODELS_MAX_AGE_MS
+    ) {
+      void loadListing(credential, scope).catch(() => undefined);
+    }
+    const models = listingModels ?? BUNDLED_DEEPSEEK_MODELS;
+    return { source: listingModels ? "listing" : "bundled", models };
   };
 
   const getBalance = async (): Promise<UsageProviderMoneyBalance | null> => {
@@ -777,6 +995,7 @@ export function createDeepseekAccountService(
     }
     await options.credentialService.delete(OAUTH_CREDENTIAL_KEY);
     lastValidatedAt = 0;
+    clearListingState();
     emitChange();
   };
 
@@ -785,15 +1004,21 @@ export function createDeepseekAccountService(
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
+    onModelsDidChange(listener) {
+      modelListeners.add(listener);
+      return () => modelListeners.delete(listener);
+    },
     beginLogin,
     pollLogin,
     getStatus,
     getBalance,
+    getModels,
     resolveRequestAuth,
     cancelLogin,
     logout,
     dispose() {
       disposed = true;
+      clearListingState();
       if (pending) {
         if (pending.timer) clearTimeout(pending.timer);
         pending.server.close();
@@ -801,8 +1026,351 @@ export function createDeepseekAccountService(
         pending = null;
       }
       listeners.clear();
+      modelListeners.clear();
     },
   };
+}
+
+const DEEPSEEK_MODEL_MODALITIES = ["text", "image"] as const;
+const BADGE_LANGUAGE_ID = /^[a-z]{2,8}(?:-[a-z0-9]{1,8})*$/u;
+const UNREADABLE_BADGE_CHARACTER = /[\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}]/u;
+const VISIBLE_BADGE_CHARACTER = /[^\p{White_Space}\p{Default_Ignorable_Code_Point}]/u;
+const BADGE_GRAPHEMES = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
+interface ParsedDeepseekModelListing {
+  readonly models: readonly DeepseekModelEntry[];
+  readonly problems: readonly string[];
+}
+
+type DeepseekClientRequirement =
+  | { readonly kind: "none" }
+  | { readonly kind: "min-version"; readonly version: string }
+  | { readonly kind: "invalid" };
+
+type AnthropicCapabilitiesResult =
+  | { readonly kind: "available"; readonly messages: Record<string, unknown> }
+  | { readonly kind: "missing" }
+  | { readonly kind: "invalid" };
+
+interface ParsedModelBadgeResult {
+  readonly badge?: ModelBadgeData;
+  readonly problems: readonly string[];
+}
+
+function parseDeepseekModelListing(
+  body: unknown,
+  options: { readonly appVersion: string },
+): ParsedDeepseekModelListing {
+  const data = isRecord(body) ? body.data : undefined;
+  if (!Array.isArray(data)) throw new Error('DeepSeek model listing has no "data" array');
+  const bundled = new Map(BUNDLED_DEEPSEEK_MODELS.map((model) => [model.id, model]));
+  const currentVersion = parseSemver(options.appVersion);
+  const problems: string[] = [];
+  const models: DeepseekModelEntry[] = [];
+  const seen = new Set<string>();
+  let skipped = 0;
+  for (const rawRow of data) {
+    if (!isRecord(rawRow)) {
+      skipped += 1;
+      continue;
+    }
+    const id = readNonEmptyString(rawRow.id);
+    if (!id || seen.has(id)) {
+      skipped += 1;
+      continue;
+    }
+    seen.add(id);
+    const base = bundled.get(id);
+    const rowProblems: string[] = [];
+    const contextWindow = readOptionalPositiveInteger(rawRow.context_window);
+    if (contextWindow === false) rowProblems.push("declares an invalid context_window");
+    const maxOutputTokens = readOptionalPositiveInteger(rawRow.max_output_tokens);
+    if (maxOutputTokens === false) rowProblems.push("declares an invalid max_output_tokens");
+    const inputModalities = parseInputModalities(rawRow.input_modalities);
+    if (inputModalities.length === 0) {
+      rowProblems.push("declares no input modality DeepSeek supports");
+    }
+    const outputModalities = parseOutputModalities(rawRow.output_modalities);
+    if (!outputModalities.includes("text")) rowProblems.push("declares no text output");
+    const capabilities = parseAnthropicMessageCapabilities(rawRow.api_capabilities);
+    if (capabilities.kind === "invalid") {
+      rowProblems.push("declares unreadable api_capabilities.anthropic_messages");
+    } else if (capabilities.kind === "missing" && !base) {
+      rowProblems.push("declares no api_capabilities.anthropic_messages");
+    }
+    const requirement = parseClientRequirement(rawRow.client_requirements);
+    if (requirement.kind === "invalid")
+      rowProblems.push("declares an unreadable client requirement");
+    if (rowProblems.length > 0) {
+      problems.push(`model "${id}" ${rowProblems.join("; ")}`);
+      continue;
+    }
+    const refusal = resolveListingRefusal({
+      id,
+      known: base !== undefined,
+      requirement,
+      currentVersion,
+      appVersion: options.appVersion,
+    });
+    if (refusal) {
+      problems.push(refusal);
+      continue;
+    }
+    const messages = capabilities.kind === "available" ? capabilities.messages : undefined;
+    const systemPromptUpdate = resolveSystemPromptUpdate(
+      messages?.system_prompt_update,
+      base?.systemPromptUpdate,
+    );
+    const toolUpdate = resolveToolUpdate(messages?.tool_update, base?.toolUpdate);
+    const badgeResult = parseModelBadge(rawRow.client_metadata);
+    for (const problem of badgeResult.problems) problems.push(problem);
+    const name = readNonEmptyString(rawRow.name) ?? base?.name;
+    models.push(
+      Object.freeze({
+        id,
+        ...(name ? { name } : {}),
+        contextWindow:
+          typeof contextWindow === "number"
+            ? contextWindow
+            : (base?.contextWindow ?? FALLBACK_MODEL_CONTEXT_WINDOW),
+        maxOutputTokens:
+          typeof maxOutputTokens === "number"
+            ? maxOutputTokens
+            : (base?.maxOutputTokens ?? FALLBACK_MODEL_MAX_OUTPUT_TOKENS),
+        inputModalities: Object.freeze([...inputModalities]),
+        systemPromptUpdate,
+        toolUpdate,
+        ...(badgeResult.badge ? { badge: badgeResult.badge } : {}),
+      }),
+    );
+  }
+  if (skipped > 0) problems.push(`skipped ${skipped} row(s) without a usable id`);
+  return { models: Object.freeze(models), problems: Object.freeze(problems) };
+}
+
+function resolveListingRefusal(input: {
+  readonly id: string;
+  readonly known: boolean;
+  readonly requirement: DeepseekClientRequirement;
+  readonly currentVersion: ParsedSemver | undefined;
+  readonly appVersion: string;
+}): string | undefined {
+  if (input.requirement.kind === "min-version") {
+    const required = parseSemver(input.requirement.version);
+    if (
+      required === undefined ||
+      input.currentVersion === undefined ||
+      compareSemver(input.currentVersion, required) < 0
+    ) {
+      return `model "${input.id}" requires client version ${input.requirement.version} or later (current ${input.appVersion})`;
+    }
+    return undefined;
+  }
+  if (!input.known) return `model "${input.id}" is not supported by this client`;
+  return undefined;
+}
+
+function parseInputModalities(value: unknown): DeepseekModelModality[] {
+  if (value === undefined) return ["text"];
+  if (!Array.isArray(value)) return [];
+  const listed = value.filter(
+    (item): item is DeepseekModelModality => item === "text" || item === "image",
+  );
+  return DEEPSEEK_MODEL_MODALITIES.filter((modality) => listed.includes(modality)).sort(
+    (left, right) => listed.indexOf(left) - listed.indexOf(right),
+  );
+}
+
+function parseOutputModalities(value: unknown): DeepseekModelModality[] {
+  if (value === undefined) return ["text"];
+  if (!Array.isArray(value)) return [];
+  return DEEPSEEK_MODEL_MODALITIES.filter((modality) => value.includes(modality));
+}
+
+function parseAnthropicMessageCapabilities(value: unknown): AnthropicCapabilitiesResult {
+  if (value === undefined || value === null) return { kind: "missing" };
+  if (!isRecord(value)) return { kind: "invalid" };
+  const messages = value.anthropic_messages;
+  if (messages === undefined || messages === null) return { kind: "missing" };
+  if (!isRecord(messages)) return { kind: "invalid" };
+  return { kind: "available", messages };
+}
+
+function parseClientRequirement(value: unknown): DeepseekClientRequirement {
+  if (value === undefined || value === null) return { kind: "none" };
+  if (!isRecord(value)) return { kind: "invalid" };
+  for (const key of DEEPSEEK_CLIENT_KEYS) {
+    const declared = value[key];
+    if (declared === undefined || declared === null) continue;
+    if (!isRecord(declared)) return { kind: "invalid" };
+    if (declared.min_version === undefined) return { kind: "none" };
+    return typeof declared.min_version === "string" && declared.min_version.length > 0
+      ? { kind: "min-version", version: declared.min_version }
+      : { kind: "invalid" };
+  }
+  return { kind: "none" };
+}
+
+function resolveSystemPromptUpdate(
+  value: unknown,
+  bundled: "in-history" | "leading-only" | undefined,
+): "in-history" | "leading-only" {
+  if (value === "in-history") return "in-history";
+  if (value === undefined || value === null) return bundled ?? "leading-only";
+  return "leading-only";
+}
+
+function resolveToolUpdate(
+  value: unknown,
+  bundled: "in-history" | "addition-only" | "leading-only" | undefined,
+): "in-history" | "addition-only" | "leading-only" {
+  if (value === "in-history" || value === "addition-only") return value;
+  if (value === undefined || value === null) return bundled ?? "leading-only";
+  return "leading-only";
+}
+
+function parseModelBadge(value: unknown): ParsedModelBadgeResult {
+  if (value === undefined || value === null) return { problems: [] };
+  if (!isRecord(value)) return { problems: ["client_metadata is not an object"] };
+  const problems: string[] = [];
+  for (const key of DEEPSEEK_CLIENT_KEYS) {
+    const own = value[key];
+    if (own === undefined || own === null) continue;
+    if (!isRecord(own)) {
+      problems.push(`client_metadata["${key}"] is not an object`);
+      continue;
+    }
+    const rawBadge = own.badge;
+    if (rawBadge === undefined || rawBadge === null) continue;
+    if (!isRecord(rawBadge)) {
+      problems.push(`client_metadata["${key}"].badge is not an object`);
+      continue;
+    }
+    const text = parseBadgeText(rawBadge.text);
+    if (text === undefined) {
+      problems.push(`client_metadata["${key}"].badge.text is not a valid badge text`);
+      continue;
+    }
+    const tone =
+      rawBadge.tone === "neutral" ||
+      rawBadge.tone === "info" ||
+      rawBadge.tone === "success" ||
+      rawBadge.tone === "warning"
+        ? rawBadge.tone
+        : "neutral";
+    return { badge: Object.freeze({ text, tone }), problems };
+  }
+  return { problems };
+}
+
+function parseBadgeText(value: unknown): ModelBadgeData["text"] | undefined {
+  if (typeof value === "string") return normalizeBadgeText(value);
+  if (!isRecord(value)) return undefined;
+  const entries: [string, string][] = [];
+  for (const [language, variant] of Object.entries(value)) {
+    const text = normalizeBadgeText(variant);
+    if (!BADGE_LANGUAGE_ID.test(language) || text === undefined) return undefined;
+    entries.push([language, text]);
+  }
+  const translations = Object.fromEntries(entries);
+  if (translations.en === undefined) return undefined;
+  return Object.freeze(translations);
+}
+
+function normalizeBadgeText(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const text = value.trim();
+  if (!text) return undefined;
+  const graphemes = Array.from(BADGE_GRAPHEMES.segment(text)).length;
+  if (graphemes < 1 || graphemes > MAX_BADGE_TEXT_GRAPHEMES) return undefined;
+  if (!VISIBLE_BADGE_CHARACTER.test(text) || UNREADABLE_BADGE_CHARACTER.test(value)) {
+    return undefined;
+  }
+  return text;
+}
+
+function serializeDeepseekModelEntries(models: readonly DeepseekModelEntry[]): string {
+  return JSON.stringify(
+    models.map((model) => ({
+      id: model.id,
+      name: model.name ?? null,
+      contextWindow: model.contextWindow,
+      maxOutputTokens: model.maxOutputTokens,
+      inputModalities: model.inputModalities,
+      systemPromptUpdate: model.systemPromptUpdate,
+      toolUpdate: model.toolUpdate,
+      badge: model.badge
+        ? {
+            tone: model.badge.tone,
+            text:
+              typeof model.badge.text === "string"
+                ? model.badge.text
+                : Object.fromEntries(
+                    Object.entries(model.badge.text).sort(([left], [right]) =>
+                      left.localeCompare(right),
+                    ),
+                  ),
+          }
+        : null,
+    })),
+  );
+}
+
+interface ParsedSemver {
+  readonly major: number;
+  readonly minor: number;
+  readonly patch: number;
+  readonly prerelease: readonly (number | string)[];
+}
+
+const SEMVER_PATTERN = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/;
+
+function parseSemver(value: string): ParsedSemver | undefined {
+  const match = SEMVER_PATTERN.exec(value.trim());
+  if (!match) return undefined;
+  const prereleaseText = match[4];
+  const prerelease: (number | string)[] = [];
+  if (prereleaseText !== undefined) {
+    for (const part of prereleaseText.split(".")) {
+      if (!part) return undefined;
+      prerelease.push(/^\d+$/.test(part) ? Number(part) : part);
+    }
+  }
+  return {
+    major: Number(match[1]),
+    minor: Number(match[2]),
+    patch: Number(match[3]),
+    prerelease,
+  };
+}
+
+function compareSemver(left: ParsedSemver, right: ParsedSemver): number {
+  for (const key of ["major", "minor", "patch"] as const) {
+    if (left[key] !== right[key]) return left[key] < right[key] ? -1 : 1;
+  }
+  if (left.prerelease.length === 0 && right.prerelease.length === 0) return 0;
+  if (left.prerelease.length === 0) return 1;
+  if (right.prerelease.length === 0) return -1;
+  const length = Math.max(left.prerelease.length, right.prerelease.length);
+  for (let index = 0; index < length; index += 1) {
+    const leftPart = left.prerelease[index];
+    const rightPart = right.prerelease[index];
+    if (leftPart === undefined) return -1;
+    if (rightPart === undefined) return 1;
+    if (leftPart === rightPart) continue;
+    if (typeof leftPart === "number" && typeof rightPart === "number") {
+      return leftPart < rightPart ? -1 : 1;
+    }
+    if (typeof leftPart === "number") return -1;
+    if (typeof rightPart === "number") return 1;
+    return leftPart < rightPart ? -1 : 1;
+  }
+  return 0;
+}
+
+function readOptionalPositiveInteger(value: unknown): number | false | undefined {
+  if (value === undefined || value === null) return undefined;
+  return typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? value : false;
 }
 
 interface DeepseekAccountWallet {
