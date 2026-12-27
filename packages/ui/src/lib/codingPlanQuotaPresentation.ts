@@ -1,6 +1,6 @@
 import type { UsageEntitlementSnapshot, UsageQuotaLimit } from "@zcode/shared";
 
-export type CodingPlanQuotaResetFormat = "date" | "dateTime" | "adaptive";
+export type CodingPlanQuotaResetFormat = "date" | "dateTime" | "adaptive" | "time";
 
 /**
  * Token / Credit 类配额的等价 type 集合。
@@ -134,6 +134,16 @@ export function formatQuotaResetTime(params: {
     return new Intl.DateTimeFormat(params.locale, {
       month: "short",
       day: "numeric",
+    }).format(resetAt);
+  }
+
+  // time：始终只展示 HH:mm。5 小时等滚动窗口跨零点落到次日时，日期会掩盖时刻，
+  // 与 Coding Plan 五小时窗口口径一致。
+  if (params.format === "time") {
+    return new Intl.DateTimeFormat(params.locale, {
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
     }).format(resetAt);
   }
 

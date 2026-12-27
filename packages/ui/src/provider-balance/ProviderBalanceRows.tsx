@@ -10,6 +10,7 @@ import { cn } from "@/components/lib/utils.js";
 import type { IntlInstance } from "@/i18n/IntlProvider.js";
 import {
   formatQuotaRemainingPercentage,
+  formatQuotaResetTime,
   formatStartPlanBucketResetTime,
 } from "@/lib/codingPlanQuotaPresentation.js";
 import {
@@ -52,7 +53,12 @@ function ProviderBalanceWindowMeter({
     id: resolveProviderBalanceWindowLabelKey(limit.period as ProviderUsageWindowPeriod),
   });
   const remainingPercentage = formatQuotaRemainingPercentage(locale, limit);
-  const renewTime = formatStartPlanBucketResetTime(locale, limit.nextResetTime);
+  // 5h（rolling）窗口最多 5 小时后重置，跨零点落到次日时只显示月日会丢失可行动时刻；
+  // 与 Coding Plan 五小时额度统一固定显示 HH:mm。周/月窗口保留 adaptive 日期口径。
+  const renewTime =
+    limit.period === "rolling"
+      ? formatQuotaResetTime({ locale, value: limit.nextResetTime, format: "time" })
+      : formatStartPlanBucketResetTime(locale, limit.nextResetTime);
   const remainingRatio = resolveRemainingRatio(limit, locale);
   const bar = (
     <div

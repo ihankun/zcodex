@@ -162,6 +162,9 @@ balance?: UsageProviderMoneyBalance | null;
   `formatStartPlanBucketResetTime` 的重置时间格式化，以及 `bg-success` / `bg-secondary` /
   `bg-surface` / `bg-surface-hover` / `text-foreground-subtle` / `text-warning` 等既有 token。
   - 窗口行：标签 = 5h/1w/1m 文案，数值 = 剩余百分比，右侧 = 重置时间，带额度条。
+    **5h（`rolling`）窗口的重置时间固定显示 `HH:mm`**（即使跨零点落到次日也只显示时刻：
+    5 小时窗口最多 5 小时后重置，日期不提供可行动信息，且与 Coding Plan 五小时额度口径一致）；
+    1w / 1m 窗口保留 `adaptive` 日期口径（当日 `HH:mm`，非当日月日）。
     **数值行必须保持单行**：浮层固定 320px，三列各约 90px，`100% · 12月14日` 按 `text-ui-sm`
     排版会折行并把该列额度条顶下去，同排进度条因此错位；重置时间用 `text-ui-xs`，
     并测量完整内容是否放得下，放不下时只保留百分比（与 Coding Plan 额度条行为一致）。
@@ -176,7 +179,8 @@ balance?: UsageProviderMoneyBalance | null;
 
 1. DeepSeek 已配 key：供应商卡片点击「查询」→ 显示币种+总额+赠金+充值分项；上下文面板显示同一份数据，两处一致。
 2. DeepSeek 未配 key：显示「未配置 API Key」，**断言未发出网络请求**。
-3. OpenCode Go：三窗口按 5h / 1w / 1m 显示剩余百分比与重置时间；`percent=100` → 剩余 0%，不出现负数；
+3. OpenCode Go：三窗口按 5h / 1w / 1m 显示剩余百分比与重置时间；5h 重置时间即使跨到次日也只显示
+   `HH:mm` 而不显示日期；1w / 1m 仍按日期口径；`percent=100` → 剩余 0%，不出现负数；
    `resetsAt` 缺失时该行不显示重置时间。
 4. OpenCode Go 403（无订阅）→「需要 OpenCode Go 订阅」。
 5. 401 →「API Key 无效」，且不影响其它 provider 的快照。
