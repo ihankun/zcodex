@@ -294,6 +294,12 @@ export function registerProviderPresentationCases(getEnvironment) {
         const triggerBadge = trigger.locator('[data-model-version-badge="true"]');
         await triggerBadge.waitFor();
         assert.equal((await triggerBadge.innerText()).trim(), label);
+        // badge 位于模型名之后：触发器文本中模型名先于 badge 文案出现。
+        const triggerText = (await trigger.innerText()).replace(/\s+/g, " ");
+        assert.ok(
+          triggerText.indexOf("Pick model") < triggerText.indexOf(label),
+          `expected badge after model name, got: ${triggerText}`,
+        );
         await trigger.click();
         const menu = page.getByRole("menu");
         await menu.waitFor();

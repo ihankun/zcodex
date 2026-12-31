@@ -26,7 +26,7 @@ const MODEL_VERSION_BADGE_CLASS_NAME =
 
 const MODEL_VERSION_BADGE_TONE_CLASS_NAMES: Readonly<Record<ModelBadgeData["tone"], string>> = {
   neutral: "bg-surface text-foreground-subtle",
-  info: "bg-accent text-icon-blue",
+  info: "bg-info-surface text-info-surface-foreground",
   success: "bg-success-surface text-success-surface-foreground",
   warning: "bg-warning-surface text-warning-surface-foreground",
 };

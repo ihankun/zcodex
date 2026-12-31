@@ -673,7 +673,6 @@ export const ModelConfigSelect = memo(function ModelConfigSelectComponent({
           aria-hidden="true"
         />
       )}
-      <ModelVersionBadge badge={selectedItem?.badge} />
       <span className={triggerLabelClassName} title={currentTriggerTitle}>
         <RollingToolbarLabel
           label={currentTriggerLabel}
@@ -682,6 +681,7 @@ export const ModelConfigSelect = memo(function ModelConfigSelectComponent({
           value={pending ? undefined : triggerLabelValue}
         />
       </span>
+      <ModelVersionBadge badge={selectedItem?.badge} />
       {composerOptions && hasSelectedModel ? (
         <ComposerThoughtIndicator options={composerOptions} highspeed={highspeed} />
       ) : null}

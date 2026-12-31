@@ -141,6 +141,8 @@ Default light and dark CSS variables still exist as fallback foundations, but ne
 - **Success**: `--color-success` with `--color-success-foreground`
 - **Warning**: `--color-warning` with `--color-warning-foreground`
 - **Destructive**: `--color-destructive` with `--color-destructive-foreground`
+- **Info surface**: `--color-info-surface` with `--color-info-surface-foreground`
+  Blue informational chips (e.g. model version badge `info` tone); foreground follows each theme's `--color-icon-blue`.
 - **Success surface**: `--color-success-surface` with `--color-success-surface-foreground`
 - **Warning surface**: `--color-warning-surface` with `--color-warning-surface-foreground`
 - **Destructive surface**: `--color-destructive-surface` with `--color-destructive-surface-foreground`
