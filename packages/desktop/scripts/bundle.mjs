@@ -28,6 +28,7 @@ import {
 import { resolveIntranetDepsBaseUrl } from "../../../scripts/intranetDefaults.mjs";
 import { stampMacosUpdateManifests } from "./macos-update-manifest.mjs";
 import { normalizeUpdateManifestName } from "./update-manifest-names.mjs";
+import { PRODUCT_VERSION_RULE, ensureProductVersion } from "../../../scripts/product-version.mjs";
 
 const desktopRoot = resolve(import.meta.dirname, "..");
 const workspaceRoot = resolve(desktopRoot, "../..");
@@ -754,6 +755,20 @@ async function main() {
     osBuilderFlagMap[os],
     archBuilderFlagMap[arch],
   ];
+
+  // 版本 preflight 必须在 prepare/build 之前执行：所有包的构建 define 都从根 package.json 取版本。
+  const versionSync = await ensureProductVersion({ rootDir: workspaceRoot, dryRun });
+  if (versionSync.status === "stamped") {
+    console.log(
+      `[bundle] 根 package.json 版本 ${versionSync.previousVersion ?? "(无)"} 不符合 ${PRODUCT_VERSION_RULE}，` +
+        `已自动更新为 ${versionSync.version}；发布前请提交该变更`,
+    );
+  } else if (versionSync.status === "would-stamp") {
+    console.log(
+      `[bundle] dry-run: 根 package.json 版本 ${versionSync.previousVersion ?? "(无)"} 不符合 ${PRODUCT_VERSION_RULE}，` +
+        `实际打包会更新为 ${versionSync.version}`,
+    );
+  }
 
   console.log(`[bundle] target=${os}/${arch}`);
   console.log(`[bundle] skipPrepare=${skipPrepare} skipBuild=${skipBuild}`);
